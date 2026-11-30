@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261121-143213">
+<meta name="app-build" content="20261130-142917">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -2448,7 +2448,7 @@ async function editorCert(certId,idProd){
   else{ cotas='ABCDEFGHIJ'.split('').map(l=>({letra:l,nominal:'',tol_pos:'',tol_neg:''})); npz=Math.min(CE_MAX_PZ,Math.max(1,Number(o&&o.unidades)||1)); }
   _CE={id:c?c.id:null,id_prod:c?c.id_prod:(o?o.id:null),cotas,med,npz,manual:{},
     d:c?{op:c.op,item_num:c.item_num,cot_num:c.cot_num,empresa:c.empresa,referencia:c.referencia,orden_compra:c.orden_compra,numero_pieza:c.numero_pieza,mostrar_pieza:!!c.mostrar_pieza,material:c.material,tratamiento:c.tratamiento,cantidad:c.cantidad,fecha_emision:c.fecha_emision,fecha_fabricacion:c.fecha_fabricacion,observaciones:c.observaciones,inspector:c.inspector}
-      :{op:o?o.op:'',item_num:o?o.item_num:'',cot_num:o?o.cot_num:'',empresa:o?o.empresa:'',referencia:o?o.descripcion:'',orden_compra:'',numero_pieza:'',material:'',tratamiento:'',cantidad:o?o.unidades:1,fecha_emision:hoyISO(),fecha_fabricacion:o&&fEntrega(o)?String(fEntrega(o)).slice(0,10):'',observaciones:'',inspector:_SESSION?.nombre||''}};
+      :{op:o?o.op:'',item_num:o?o.item_num:'',cot_num:o?o.cot_num:'',empresa:o?o.empresa:'',referencia:o?o.descripcion:'',orden_compra:'',numero_pieza:'',material:'',tratamiento:'',cantidad:o?o.unidades:1,fecha_emision:hoyISO(),fecha_fabricacion:o&&fEntrega(o)?String(fEntrega(o)).slice(0,10):'',observaciones:'',inspector:(INSPECTORES.includes(_SESSION?.nombre)?_SESSION.nombre:'Carlos Lasso')}};
   // Intenta traer la orden de compra del cliente (si el rol puede leer la cotización)
   // (calidad y administración no leen cotizaciones por RLS: primero se usa la OC que quedó en una remisión de la misma OP)
   if(!c&&o){ const rm=remsDeOP(o.op).find(m=>m.oc_cliente); if(rm) _CE.d.orden_compra=rm.oc_cliente;
@@ -2478,7 +2478,7 @@ function renderEditorCert(){
       ${ceField('numero_pieza','N° de pieza')}${ceField('cantidad','Cantidad','number')}
       ${ceField('material','Material')}${ceField('tratamiento','Tratamiento')}
       ${ceField('fecha_fabricacion','Fecha de fabricación','date')}${ceField('fecha_emision','Fecha de emisión','date')}
-      ${ceField('inspector','Inspector de calidad',null,true)}
+      <div class="field span2"><label>Inspector de calidad</label>${inspSelect('ce-insp',_CE.d.inspector,false,'onchange="_CE.d.inspector=this.value"')}</div>
     </div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 8px"><div class="cm-h" style="margin:0;flex:1">Medidas críticas — registro por pieza</div>
       ${o?`<button class="btn btn-ghost btn-sm" onclick="ceDesdeQA()">📋 Traer del Formato QA</button>`:''}
