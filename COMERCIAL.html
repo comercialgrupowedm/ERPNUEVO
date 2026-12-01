@@ -2183,7 +2183,7 @@ function raImprimir(id){ const r=_RA.rows.find(x=>x.id===id); if(!r) return; { c
 
 // ══ COTIZADOR IA: lee el plano (PDF), busca piezas parecidas ya cotizadas y propone procesos, horas y precio ══
 const iaPermitido=()=>{ try{ return /mauricio\s+garc/i.test((_SESSION&&_SESSION.nombre)||'')||(typeof _esDev==='function'&&_esDev()); }catch(e){ return false; } };
-const IA={f:{descripcion:'',material:'',geometria:'Cilindro',dim1:'',largo:'',ancho:'',unidades:1,empresa:''},res:null,det:null,base:null,orig:null,glob:null,ruta:null,img:null,lead:null,leadH:null,pu:null,mats:[],svcs:[],dis:null,flete:0,nb:{},cot:'',sel:{},busy:false,nom:''};
+const IA={f:{descripcion:'',material:'',geometria:'Cilindro',dim1:'',largo:'',ancho:'',unidades:1,empresa:''},res:null,det:null,base:null,orig:null,glob:null,ruta:null,ia:null,img:null,lead:null,leadH:null,pu:null,mats:[],svcs:[],dis:null,flete:0,nb:{},cot:'',sel:{},busy:false,nom:''};
 function _iaLoadPdfJs(){
   if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
   return new Promise((ok,ko)=>{ const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
@@ -2229,7 +2229,7 @@ function iaParsePlano(txt,nombreArchivo){
       [/GALVANIZ|ZINCAD/,'GALVANIZADO'],[/RECOCID/,'RECOCIDO'],[/RELEVO|ALIVIO\s+DE\s+TENSION/,'RELEVO DE TENSIONES'],[/CRIOGEN|SUBCERO/,'CRIOGENIA (SUBCERO)'],[/ARENAD/,'ARENADO'],[/PINTURA\s+ELECTRO/,'PINTURA ELECTROSTÁTICA'],[/CORTE\s+LASER/,'CORTE LASER']];
     R.forEach(([re,n])=>{ if(re.test(N)&&!servicios.some(x=>x.nombre===n)) servicios.push({nombre:n,dureza:''}); });
     if(/TEMPLE|TEMPLAD|TRATAMIENTO\s+TERMIC|TEMPERAD|BONIFICAD|HRC/.test(N)){ const M=(material||'').toUpperCase();
-      const t=/\bD[23]\b|1\.2379|ledeb/i.test(M+' '+N.slice(0,0))?'TEMPLE ACEROS LEDEBURITICOS':/H1[13]|ALTA\s+TEMP/.test(M+' '+N)?'TEMPLE ACEROS ALTA TEMPERATURA':/\bA2\b|\bO1\b|TRABAJO\s+EN\s+FRIO/.test(M+' '+N)?'TEMPLE DE ACEROS TRABAJO EN FRIO':'TEMPLE ACEROS BONIFICADOS';
+      const t=/\bD[23]\b|1\.2379|ledeb/i.test(M+' '+N.slice(0,0))?'TEMPLE ACEROS ALTA TEMPERATURA':/H1[13]|ALTA\s+TEMP/.test(M+' '+N)?'TEMPLE ACEROS ALTA TEMPERATURA':/\bA2\b|\bO1\b|TRABAJO\s+EN\s+FRIO/.test(M+' '+N)?'TEMPLE DE ACEROS TRABAJO EN FRIO':'TEMPLE ACEROS BONIFICADOS';
       servicios.unshift({nombre:t,dureza}); }
     for(let k=servicios.length-1;k>=0;k--){ const n=servicios[k].nombre; if((n==='CROMADO'&&servicios.some(x=>x.nombre==='CROMODURO'))||(n==='NITRURACION'&&servicios.some(x=>x.nombre==='NITRURACION PROFUNDA'))||(n==='PAVONADO QUIMICO'&&servicios.some(x=>x.nombre==='PAVONADO A CALOR'))) servicios.splice(k,1); }
     if(dureza) servicios.forEach(x=>{ if(!x.dureza&&/TEMPLE|CEMENT|NITRUR|CARBONITR/.test(x.nombre)) x.dureza=dureza; });
@@ -2243,7 +2243,7 @@ function iaParsePlano(txt,nombreArchivo){
   return {material,dim1,largo,roscas,agujeros:nAguj,secciones:secc,tolerancias:tol,descripcion:nom,cliente,servicios,pulgadas:pulg,procesos:procs};
 }
 async function iaLeerPlano(inp){
-  const f=inp.files&&inp.files[0]; if(!f) return; IA.file=f; IA.nom=f.name; IA.img=null; IA.det=null; IA.res=null;
+  const f=inp.files&&inp.files[0]; if(!f) return; IA.file=f; IA.nom=f.name; IA.img=null; IA.ia=null; IA.det=null; IA.res=null;
   const prev=document.getElementById('ia-prev'); if(prev) prev.innerHTML='<span style="color:var(--muted)">Leyendo plano…</span>';
   try{
     if(/pdf$/i.test(f.name)||f.type==='application/pdf'){
@@ -2332,6 +2332,43 @@ async function iaAddProc(){ const v=(document.getElementById('ia-addp')||{}).val
 function iaMezclaRuta(){ const r=IA.res, R=IA.ruta; if(!r||!R||!R.n) return; r.procesos=r.procesos||[];
   (R.procesos||[]).forEach(q=>{ const p=r.procesos.find(x=>x.proceso===q.proceso); if(p){ p.ruta=q.frecuencia; } else { r.procesos.push({proceso:q.proceso,maquina:q.maquina||'',frecuencia:0,horas_med:q.horas_med,horas_p25:q.horas_p25,horas_p75:q.horas_p75,tarifa:Number(q.tarifa)||0,ruta:q.frecuencia,soloRuta:true}); } });
   const ord={BANCO:1,TORNO:2,FRESA:3,CNC:4,EDM:5,HILO:6,RECTIFICADO:7}; r.procesos.sort((a,b)=>(ord[a.maquina]||8)-(ord[b.maquina]||8)||String(a.proceso).localeCompare(String(b.proceso))); }
+async function iaLeerIA(){
+  if(!IA.file){ toast('Primero sube el plano','error'); return; }
+  const f=IA.file; const mime=f.type||(/pdf$/i.test(f.name)?'application/pdf':'image/jpeg');
+  showBusy('🧠 Leyendo el plano con IA… (puede tardar hasta 30 s)');
+  try{
+    const b64=await new Promise((ok,no)=>{ const fr=new FileReader(); fr.onload=()=>ok(String(fr.result).split(',')[1]); fr.onerror=no; fr.readAsDataURL(f); });
+    const h={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'}; if(sb.tok) h['x-session-token']=sb.tok;
+    const r=await fetch(SB_URL+'/functions/v1/ia-leer-plano',{method:'POST',headers:h,body:JSON.stringify({archivo:b64,mime})});
+    let j=null; try{ j=await r.json(); }catch(e){}
+    if(!r.ok||!j||!j.ok){ hideBusy(); toast((j&&j.error)||('No se pudo leer el plano ('+r.status+')'),'error'); return; }
+    const d=j.datos||{}; IA.ia=d; const F=IA.f; const num=v=>(v==null||v==='')?'':Math.round(Number(v)*10)/10;
+    if(d.descripcion) F.descripcion=String(d.descripcion).toUpperCase();
+    if(d.cantidad&&Number(d.cantidad)>0) F.unidades=Number(d.cantidad);
+    if(d.material){ const c=iaCatMat(d.material); F.material=c?c.material:String(d.material); }
+    F.geometria=d.geometria==='Platina'?'Platina':'Cilindro';
+    const mp=d.materia_prima||{}; const d1=mp.dim1_mm||d.dim1_mm, lg=mp.largo_mm||d.largo_mm, an=mp.ancho_mm||d.ancho_mm;
+    if(d1) F.dim1=num(d1); if(lg) F.largo=num(lg); if(F.geometria==='Platina'&&an) F.ancho=num(an);
+    if(d.cliente&&!F.empresa){ try{ const c=iaParsePlano(String(d.cliente),'').cliente; if(c) F.empresa=c; }catch(e){} }
+    // servicios y procesos que indica el plano
+    const sd=iaParsePlano([d.material,(d.tratamientos||[]).join(' '),d.dureza?d.dureza+' HRC':''].join(' '),'');
+    IA.det=Object.assign({},IA.det||{},{servicios:sd.servicios,procesos:(d.procesos_sugeridos||[]).map(x=>x.proceso).filter(Boolean),pulgadas:d.unidad_original==='pulgadas',cliente:F.empresa||'',material:F.material,dim1:F.dim1,largo:F.largo});
+    try{ sb.rpc('ia_registrar',{p_data:{accion:'leer_plano',empresa:F.empresa,descripcion:F.descripcion,material:F.material,dim1:F.dim1||null,largo:F.largo||null,unidades:F.unidades,propuesta:{modelo:j.modelo,lectura:d}}}).catch(()=>{}); }catch(e){}
+    hideBusy(); toast('🧠 Plano leído: revisa los datos y pulsa «Estimar»'); cotia();
+  }catch(e){ hideBusy(); console.error(e); toast('No se pudo leer el plano: '+(e.message||e),'error'); }
+}
+function iaPanelIA(){ const d=IA.ia; if(!d) return '';
+  const li=(a)=>(a&&a.length)?'<ul style="margin:4px 0 0 18px;padding:0">'+a.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':'';
+  const mp=d.materia_prima||{}; const col={alta:'#16a34a',media:'#d97706',baja:'#dc2626'}[d.confianza]||'#64748b';
+  const dims=[d.dim1_mm?(d.geometria==='Platina'?'espesor ':'Ø')+d.dim1_mm:'',d.largo_mm?'largo '+d.largo_mm:'',d.ancho_mm?'ancho '+d.ancho_mm:''].filter(Boolean).join(' · ');
+  return `<div style="margin:10px 0;padding:10px 12px;border:1px solid rgba(124,58,237,.35);border-radius:10px;background:rgba(124,58,237,.05);font-size:13px">
+    <div style="font-weight:800;margin-bottom:4px">🧠 Lectura del plano con IA <span style="font-weight:700;color:${col}">· confianza ${esc(d.confianza||'')}</span></div>
+    <div>Pieza pedida: <b>${dims||'—'} mm</b>${d.dureza?' · dureza <b>'+esc(d.dureza)+'</b>':''}${d.num_roscas!=null?' · '+d.num_roscas+' rosca(s)':''}${d.num_agujeros!=null?' · '+d.num_agujeros+' agujero(s)':''}${d.unidad_original==='pulgadas'?' · acotado en pulgadas (ya convertido a mm)':''}</div>
+    ${(mp.dim1_mm||mp.largo_mm)?`<div>Materia prima sugerida (con sobrante): <b>${mp.dim1_mm?'Ø/esp '+mp.dim1_mm:''}${mp.largo_mm?' × '+mp.largo_mm:''}${mp.ancho_mm?' × '+mp.ancho_mm:''} mm</b>${mp.nota?' — '+esc(mp.nota):''}</div>`:''}
+    ${(d.alertas&&d.alertas.length)?`<div style="margin-top:6px;padding:6px 8px;border-left:4px solid #d97706;background:rgba(217,119,6,.08);border-radius:4px"><b>⚠️ Alertas del plano</b>${li(d.alertas)}</div>`:''}
+    ${(d.tolerancias_criticas&&d.tolerancias_criticas.length)?`<div style="margin-top:6px"><b>Tolerancias críticas</b>${li(d.tolerancias_criticas)}</div>`:''}
+    ${(d.ruta&&d.ruta.length)?`<details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700">Ruta de fabricación sugerida por la IA (orientativa)</summary><ol style="margin:4px 0 0 18px;padding:0">${d.ruta.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></details>`:''}
+    <div style="font-size:11px;color:var(--muted);margin-top:6px">La IA solo lee el plano. Horas, tarifas y precios salen de tu histórico. Verifica siempre las medidas.</div></div>`; }
 async function iaEstimar(){
   const f=IA.f; if(!String(f.descripcion||'').trim()&&!f.material&&!f.dim1){ toast('Escribe al menos la descripción o sube un plano','error'); return; }
   IA.busy=true; IA.base=null; IA.orig=null; showBusy('Buscando piezas parecidas…');
@@ -2442,7 +2479,7 @@ async function cotia(){
   const f=IA.f, r=IA.res, d=IA.det;
   const inp=(k,l,ph,t)=>`<div class="field"><label>${l}</label><input ${t?`type="${t}"`:''} value="${esc(f[k]??'')}" placeholder="${ph||''}" oninput="iaSet('${k}',this.value)"></div>`;
   const det=d&&!d.imagen?`<div style="font-size:12px;color:var(--muted);margin:6px 0">Detectado en el plano: ${d.pulgadas?`<span style="color:#b45309">📏 plano en pulgadas: medidas convertidas a mm (verifícalas) · </span>`:''}${(d.procesos&&d.procesos.length)?`proceso(s) que menciona: <b>${esc(d.procesos.join(', '))}</b> · `:''}${d.cliente?`cliente <b>${esc(d.cliente)}</b> · `:`<span style="color:#b45309">cliente no identificado (elígelo o escríbelo) · </span>`}${(d.servicios&&d.servicios.length)?`servicio(s): <b>${esc(d.servicios.map(x=>x.nombre+(x.dureza?' '+x.dureza:'')).join(', '))}</b> · `:''}${d.material?`material <b>${esc(d.material)}</b> · `:''}${d.dim1?`Ø máx <b>${d.dim1}</b> · `:''}${d.largo?`largo aprox. <b>${d.largo}</b> · `:''}${d.roscas} rosca(s) · ${d.agujeros} Ø adicionales · ${d.secciones} sección(es) · ${d.tolerancias} tolerancia(s). <i>Confirma los datos antes de estimar.</i></div>`:'';
-  let h=banner+`<div class="card" style="padding:14px;margin-top:10px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><label class="btn btn-primary" style="cursor:pointer">📐 Subir plano (PDF)<input type="file" accept="application/pdf,image/*" style="display:none" onchange="iaLeerPlano(this)"></label><span id="ia-prev" style="font-size:12px;color:var(--muted)">${esc(IA.nom||'Ningún plano cargado')}</span></div>${det}${IA.img?`<div style="margin:8px 0"><img src="${IA.img}" onclick="iaVerPlano()" style="max-height:260px;max-width:100%;border:1px solid var(--border);border-radius:8px;cursor:zoom-in;background:#fff"><div style="font-size:11px;color:var(--muted)">Toca el plano para verlo en grande</div></div>`:''}
+  let h=banner+`<div class="card" style="padding:14px;margin-top:10px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><label class="btn btn-primary" style="cursor:pointer">📐 Subir plano (PDF)<input type="file" accept="application/pdf,image/*" style="display:none" onchange="iaLeerPlano(this)"></label>${IA.file?`<button class="btn" style="background:#7c3aed;color:#fff" onclick="iaLeerIA()">🧠 Leer plano con IA</button>`:''}<span id="ia-prev" style="font-size:12px;color:var(--muted)">${esc(IA.nom||'Ningún plano cargado')}</span></div>${det}${IA.img?`<div style="margin:8px 0"><img src="${IA.img}" onclick="iaVerPlano()" style="max-height:260px;max-width:100%;border:1px solid var(--border);border-radius:8px;cursor:zoom-in;background:#fff"><div style="font-size:11px;color:var(--muted)">Toca el plano para verlo en grande</div></div>`:''}${iaPanelIA()}
     <div class="form-grid">${inp('descripcion','Descripción de la pieza','Ej: arandela separadora, buje, eje…')}<div class="field"><label>Material</label><input list="ia-matl0" value="${esc(f.material||'')}" placeholder="SAE 1045, INOX 304… (lista del catálogo)" oninput="iaSet('material',this.value)" onchange="iaSet('material',this.value)"><datalist id="ia-matl0">${(DB.materiales||[]).map(x=>`<option value="${esc(x.material)}">`).join('')}</datalist></div>${inp('dim1',(f.geometria==='Platina'?'Espesor (mm)':'Ø mayor (mm)'),'','number')}${inp('largo','Largo / espesor (mm)','','number')}<div class="field"><label>Forma de la pieza</label><select onchange="iaSet('geometria',this.value);cotia()"><option value="Cilindro" ${f.geometria!=='Platina'?'selected':''}>Redonda (cilindro / eje / buje)</option><option value="Platina" ${f.geometria==='Platina'?'selected':''}>Rectangular (placa / platina)</option></select></div>${f.geometria==='Platina'?inp('ancho','Ancho (mm)','','number'):''}${inp('unidades','Unidades','1','number')}<div class="field"><label>Cliente</label><input list="ia-cli" value="${esc(f.empresa||'')}" placeholder="Escribe o elige un cliente de la lista" oninput="iaSet('empresa',this.value)" onchange="iaSet('empresa',this.value)" autocomplete="off"><datalist id="ia-cli">${(DB.clientes||[]).map(c=>`<option value="${esc(c.empresa)}">`).join('')}</datalist></div></div>
     <div style="margin-top:10px"><button class="btn btn-primary" onclick="iaEstimar()">🤖 Estimar procesos y precio</button></div></div>`;
   if(r){
