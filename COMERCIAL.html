@@ -2183,7 +2183,7 @@ function raImprimir(id){ const r=_RA.rows.find(x=>x.id===id); if(!r) return; { c
 
 // ══ COTIZADOR IA: lee el plano (PDF), busca piezas parecidas ya cotizadas y propone procesos, horas y precio ══
 const iaPermitido=()=>{ try{ return /mauricio\s+garc/i.test((_SESSION&&_SESSION.nombre)||'')||(typeof _esDev==='function'&&_esDev()); }catch(e){ return false; } };
-const IA={f:{descripcion:'',material:'',dim1:'',largo:'',unidades:1,empresa:''},res:null,det:null,cot:'',sel:{},busy:false,nom:''};
+const IA={f:{descripcion:'',material:'',dim1:'',largo:'',unidades:1,empresa:''},res:null,det:null,base:null,orig:null,cot:'',sel:{},busy:false,nom:''};
 function _iaLoadPdfJs(){
   if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
   return new Promise((ok,ko)=>{ const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
@@ -2239,9 +2239,28 @@ async function iaLeerPlano(inp){
   cotia();
 }
 function iaSet(k,v){ IA.f[k]=v; }
+async function iaUsarVec(i){
+  const r=IA.res; const v=r&&(r.vecinos||[])[i]; if(!v||!v.id_item) return;
+  showBusy('Cargando tiempos de COT-'+v.cotizacion+'…');
+  try{
+    const rows=await GET('items','select=id,prcs,unidades,precio_unit&id=eq.'+encodeURIComponent(v.id_item));
+    const it=rows&&rows[0]; const pr=(it&&Array.isArray(it.prcs)?it.prcs:[]).filter(x=>x&&x.nombre&&Number(x.tiempo)>0);
+    if(!pr.length){ hideBusy(); toast('Esa pieza no tiene procesos con tiempo registrado','error'); return; }
+    if(!IA.orig) IA.orig={procesos:r.procesos,precio:r.precio};
+    r.procesos=pr.map(x=>({proceso:x.nombre,maquina:'',frecuencia:1,horas_med:Number(x.tiempo),horas_p25:Number(x.tiempo),horas_p75:Number(x.tiempo),tarifa:Number(x.tarifa)||0}));
+    r.precio={precio_unit_med:Number(v.precio_unit)||null,precio_unit_p25:Number(v.precio_unit)||null,precio_unit_p75:Number(v.precio_unit)||null};
+    IA.base={cot:v.cotizacion,sim:Math.round(v.similitud*100)};
+    IA.sel={}; r.procesos.forEach((p,k)=>{ IA.sel[k]={on:true,h:p.horas_med}; });
+  }catch(e){ toast('No se pudo cargar: '+(e.message||e),'error'); }
+  hideBusy(); cotia(); window.scrollTo&&window.scrollTo(0,0);
+}
+function iaVolverProm(){
+  if(!IA.orig||!IA.res) return; IA.res.procesos=IA.orig.procesos; IA.res.precio=IA.orig.precio; IA.orig=null; IA.base=null;
+  IA.sel={}; IA.res.procesos.forEach((p,k)=>{ IA.sel[k]={on:true,h:Number(p.horas_med)||0}; }); cotia();
+}
 async function iaEstimar(){
   const f=IA.f; if(!String(f.descripcion||'').trim()&&!f.material&&!f.dim1){ toast('Escribe al menos la descripción o sube un plano','error'); return; }
-  IA.busy=true; showBusy('Buscando piezas parecidas…');
+  IA.busy=true; IA.base=null; IA.orig=null; showBusy('Buscando piezas parecidas…');
   try{ IA.res=await sb.rpc('ia_estimar',{p_data:{descripcion:f.descripcion,material:f.material,dim1:f.dim1,largo:f.largo,unidades:f.unidades,empresa:f.empresa}});
     IA.sel={}; (IA.res.procesos||[]).forEach((p,i)=>{ IA.sel[i]={on:true,h:Number(p.horas_med)||0}; });
   }catch(e){ toast('No se pudo estimar: '+(e.message||e),'error'); IA.res=null; }
@@ -2306,15 +2325,15 @@ async function cotia(){
     else{
       const P=r.procesos||[]; const pr=r.precio||{};
       const filas=P.map((p,i)=>{ const s=IA.sel[i]||{on:true,h:p.horas_med}; return `<tr><td><input type="checkbox" ${s.on?'checked':''} onchange="iaTog(${i},this.checked)"></td><td><b>${esc(p.proceso)}</b><div style="font-size:11px;color:var(--muted)">${esc(p.maquina||'')} · en ${Math.round(p.frecuencia*100)}% de las piezas parecidas</div></td><td><input type="number" step="0.05" min="0" value="${s.h}" style="width:80px" onchange="iaH(${i},this.value)"> h</td><td style="font-size:12px;color:var(--muted)">${p.horas_p25}–${p.horas_p75} h</td><td>${fmt(p.tarifa)}</td><td id="ia-c${i}" style="font-family:var(--mono)">${fmt(Math.round((Number(p.tarifa)||0)*s.h*(Number(f.unidades)||1)))}</td></tr>`; }).join('');
-      const vec=(r.vecinos||[]).map(v=>`<tr><td>${Math.round(v.similitud*100)}%</td><td>COT-${v.cotizacion}<div style="font-size:11px;color:var(--muted)">${esc(v.empresa||'')}</div></td><td style="white-space:normal;min-width:180px">${esc(v.descripcion||'')}<div style="font-size:11px;color:var(--muted)">${esc(v.material||'')}${v.dim1?' · Ø'+v.dim1:''}${v.largo?' × '+v.largo:''} · ${v.unidades||''} und</div></td><td style="white-space:normal;font-size:12px">${esc(v.procesos||'—')}</td><td>${v.precio_unit?fmt(v.precio_unit):'—'}</td></tr>`).join('');
+      const vec=(r.vecinos||[]).map((v,vi)=>`<tr><td>${Math.round(v.similitud*100)}%</td><td>COT-${v.cotizacion}<div style="font-size:11px;color:var(--muted)">${esc(v.empresa||'')}</div></td><td style="white-space:normal;min-width:180px">${esc(v.descripcion||'')}<div style="font-size:11px;color:var(--muted)">${esc(v.material||'')}${v.dim1?' · Ø'+v.dim1:''}${v.largo?' × '+v.largo:''} · ${v.unidades||''} und</div></td><td style="white-space:normal;font-size:12px">${esc(v.procesos||'—')}</td><td>${v.precio_unit?fmt(v.precio_unit):'—'}</td><td>${v.id_item?`<button class="btn btn-sm btn-primary" onclick="iaUsarVec(${vi})">✅ Usar este</button>`:''}</td></tr>`).join('');
       const cots=misCots().filter(c=>!['APROBADA','RECHAZADA','CANCELADA'].includes(String(c.estado||'').toUpperCase())).slice(0,80);
-      h+=`<div class="card" style="padding:14px;margin-top:10px"><h3 style="margin:0 0 8px">Propuesta · basada en ${r.n} piezas parecidas</h3>
+      h+=`<div class="card" style="padding:14px;margin-top:10px"><h3 style="margin:0 0 8px">${IA.base?`Propuesta · tiempos de COT-${IA.base.cot} (${IA.base.sim}% parecida)`:`Propuesta · basada en ${r.n} piezas parecidas`}</h3>${IA.base?`<div style="margin-bottom:8px;font-size:12px">Se tomaron los procesos y horas de esa pieza; los datos de tu plano se conservan. <a href="#" onclick="iaVolverProm();return false">↩ Volver al promedio de parecidas</a></div>`:''}
         ${P.length?`<div class="tbl-wrap"><div class="tbl-scroll"><table class="data-tbl"><thead><tr><th></th><th>Proceso / máquina</th><th>Horas por unidad</th><th>Rango histórico</th><th>Tarifa/h</th><th>Costo (${Number(f.unidades)||1} und)</th></tr></thead><tbody>${filas}</tbody></table></div></div>`:'<div style="color:var(--muted)">Las piezas parecidas no comparten un proceso en común: revisa los parecidos abajo.</div>'}
         <div id="ia-tot" style="margin:10px 0"></div>
         ${pr.precio_unit_med?`<div style="font-size:13px">Precio unitario que se cobró en piezas parecidas: <b>${fmt(pr.precio_unit_med)}</b> (rango ${fmt(pr.precio_unit_p25)} – ${fmt(pr.precio_unit_p75)}). ${r.material_sugerido&&!f.material?`Material más común: <b>${esc(r.material_sugerido)}</b>.`:''}</div>`:''}
         <div style="font-size:11px;color:var(--muted);margin-top:6px">Es una referencia calculada con tu histórico de cotizaciones. El material y el margen los defines tú en el ítem.</div>
         <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="ia-cot" style="max-width:360px"><option value="">— Cotización existente donde va el ítem —</option>${cots.map(c=>`<option value="${esc(c.id)}">COT-${c.cotizacion} · ${esc(c.empresa||'')} · ${esc(String(c.descripcion_proyecto||'').slice(0,40))}</option>`).join('')}</select><button class="btn btn-primary" onclick="iaPasar()">➕ Pasar a ítem de cotización</button><button class="btn btn-primary" style="background:#16a34a;border-color:#16a34a" onclick="iaCrearCot()">📄 Crear cotización nueva con esto</button></div></div>
-        <div class="card" style="padding:14px;margin-top:10px"><h3 style="margin:0 0 8px">Piezas parecidas ya cotizadas</h3><div class="tbl-wrap"><div class="tbl-scroll"><table class="data-tbl"><thead><tr><th>Parecido</th><th>Cotización</th><th>Pieza</th><th>Procesos cotizados</th><th>Precio unit.</th></tr></thead><tbody>${vec}</tbody></table></div></div></div>`;
+        <div class="card" style="padding:14px;margin-top:10px"><h3 style="margin:0 0 8px">Piezas parecidas ya cotizadas</h3><div class="tbl-wrap"><div class="tbl-scroll"><table class="data-tbl"><thead><tr><th>Parecido</th><th>Cotización</th><th>Pieza</th><th>Procesos cotizados</th><th>Precio unit.</th><th></th></tr></thead><tbody>${vec}</tbody></table></div></div></div>`;
     }
   }
   setContent(h); if(r&&r.n) iaTot();
