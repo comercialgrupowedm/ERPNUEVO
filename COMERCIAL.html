@@ -2216,11 +2216,12 @@ function iaParsePlano(txt,nombreArchivo){
   const tol=(T.match(/[±]\s?\d|\b[HhGgJjKk]\d{1,2}\b|\bRa\s?\d/g)||[]).length;
   let nom=''; const ic=U.search(/CONTENIDO/); if(ic>=0){ nom=T.slice(ic+9,ic+80).replace(/^[:\s]+/,'').split(/\b(?:APROB|REVIS|UNIDAD|ESCALA|DIBUJ|REVISI)/i)[0].trim(); }
   if(!nom&&nombreArchivo) nom=String(nombreArchivo).replace(/\.[a-z0-9]+$/i,'').replace(/[_-]+/g,' ');
-  let cliente=''; try{ const GEN=/^(S\.?A\.?S?\.?|LTDA\.?|SUCURSAL|COLOMBIA|HOLDINGS?|GRUPO|EMPRESA|INDUSTRIAL?|INDUSTRIAS|COMPA[ÑN][IÍ]A|DE|LA|EL|Y|SAS|CIA|S\.A)$/;
-    const nz=x=>String(x||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); const UN=nz(U); let best=null,bs=0;
-    (DB.clientes||[]).forEach(c=>{ const nm=nz(c.empresa); if(!nm) return; const ws=nm.split(/[^A-Z0-9]+/).filter(w=>w.length>=4&&!GEN.test(w)); if(!ws.length) return;
-      const hit=ws.filter(w=>new RegExp('(^|[^A-Z0-9])'+w+'([^A-Z0-9]|$)').test(UN)).length; if(!hit) return;
-      const sc=(UN.includes(nm)?100:0)+hit/ws.length*10+hit; if(sc>bs){ bs=sc; best=c; } });
+  let cliente=''; try{ const GEN=/^(S\.?A\.?S?\.?|LTDA\.?|SUCURSAL|COLOMBIA|HOLDINGS?|GRUPO|EMPRESA|INDUSTRIAL(ES)?|INDUSTRIAS?|COMPA[ÑN][IÍ]A|DE|LA|EL|Y|SAS|CIA|S\.A|INGENIERIA|INGENIEROS|METALMECANICA|MONTAJES?|MANTENIMIENTOS?|SERVICIOS?|TECNICOS?|PROYECTOS?|SOLUCIONES|MAQUINARIA|CONSTRUCCIONES|COMERCIALIZADORA|DISTRIBUIDORA|TECNOLOGIA|EQUIPOS|PTY|LTD|CORP|INC|ZONA|FRANCA|AMERICA|LATINA|ANDINA|CALI|BOGOTA|MEDELLIN)$/;
+    const nz=x=>String(x||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,''); const UN=nz(U); let best=null,bs=0;
+    (DB.clientes||[]).forEach(c=>{ const nm=nz(c.empresa); if(!nm) return; const ws=nm.split(/[^A-Z0-9]+/).filter(w=>w.length>=3&&!GEN.test(w)); if(!ws.length) return;
+      const has=w=>new RegExp('(^|[^A-Z0-9])'+w+'([^A-Z0-9]|$)').test(UN); const hit=ws.filter(has).length; if(!has(ws[0])) return;
+      if(!(ws[0].length>=5||hit===ws.length)) return;
+      const sc=(UN.includes(nm)?100:0)+hit*10+ws.join('').length; if(sc>bs){ bs=sc; best=c; } });
     if(best) cliente=best.empresa; }catch(e){}
   const servicios=[]; try{ const N=U.normalize('NFD').replace(/[̀-ͯ]/g,''); const hm=N.match(/(\d{2}\s?[-–]\s?\d{2}|\d{2})\s?HRC/); const dureza=hm?hm[0].replace(/\s+/g,' ').trim():'';
     const R=[[/CEMENTAD|CEMENTACION/,'CEMENTACION CONVENCIONAL'],[/CARBONITRUR/,'CARBONITRURACION'],[/NITRURAD\w*\s+PROFUND|NITRURACION\s+PROFUND/,'NITRURACION PROFUNDA'],[/NITRURAD|NITRURACION/,'NITRURACION'],
@@ -2341,10 +2342,24 @@ function iaLeadDef(){
   const c=iaCostos(); const u=Number(IA.f.unidades)||1; const dsv=Math.max(0,...(IA.svcs||[]).filter(x=>x.on).map(x=>Number(x.dias)||0));
   return Math.max(1,Math.ceil(c.horas*u/8)+dsv+2);
 }
+function iaConf(){ const r=IA.res; if(!r||!r.n) return null; const v=r.vecinos||[]; const top=v.length?Math.max(...v.map(x=>x.similitud)):0; const P=(r.procesos||[]).slice().sort((a,b)=>(b.horas_med||0)-(a.horas_med||0))[0];
+  const sp=P&&P.horas_med>0?(P.horas_p75-P.horas_p25)/P.horas_med:0; let nivel=top>=0.75&&r.n>=5&&sp<=0.8?'alta':top>=0.55?'media':'baja';
+  const col={alta:'#16a34a',media:'#d97706',baja:'#dc2626'}[nivel];
+  const msg={alta:'Hay piezas muy parecidas en tu histórico.',media:'Parecidas pero no iguales: revisa horas y materiales.',baja:'La pieza más parecida es solo '+Math.round(top*100)+'% parecida: usa los tiempos como guía y verifica todo.'}[nivel];
+  return `<div style="margin-bottom:8px;padding:8px 10px;border-left:4px solid ${col};background:rgba(0,0,0,.03);border-radius:6px;font-size:13px"><b style="color:${col}">Confianza ${nivel}</b> · ${msg}</div>`; }
+function iaDup(){ const emp=String(IA.f.empresa||'').trim().toLowerCase(); if(!emp) return ''; const d=((IA.res&&IA.res.vecinos)||[]).filter(x=>x.similitud>=0.85&&String(x.empresa||'').trim().toLowerCase()===emp)[0];
+  return d?`<div style="margin-bottom:8px;padding:8px 10px;border-left:4px solid #2563eb;background:rgba(37,99,235,.07);border-radius:6px;font-size:13px">⚠️ <b>Ya le cotizaste una pieza casi igual a este cliente:</b> COT-${d.cotizacion} (${Math.round(d.similitud*100)}% parecida, ${esc(d.descripcion||'')}). Considera usar «Usar este» o duplicar esa cotización.</div>`:''; }
+function iaCompPrecio(){ const u=Number(IA.f.unidades)||1; const c=iaCostos().total/u; const ref=(IA.res&&IA.res.precio||{}); const o=[30,35,40].map(m=>`+${m}%: <b>${fmt(Math.round(c*(1+m/100)))}</b>`).join(' · ');
+  let w=''; if(ref.precio_unit_med&&c>0){ const q=ref.precio_unit_med/c; if(q>2.5) w=' <span style="color:#d97706">· el histórico es '+q.toFixed(1)+'× el costo: revisa si faltan costos</span>'; else if(q<1.05) w=' <span style="color:#dc2626">· el histórico está por debajo del costo</span>'; }
+  return `Costo por unidad ${fmt(Math.round(c))} → ${o}${ref.precio_unit_med?` · histórico: <b>${fmt(ref.precio_unit_med)}</b>`:''}${w}`; }
+function iaLog(accion,extra){ try{ const r=IA.res; const f=IA.f; const c=iaCostos(); const v=(r&&r.vecinos)||[];
+  sb.rpc('ia_registrar',{p_data:Object.assign({accion,empresa:f.empresa,descripcion:f.descripcion,material:f.material,dim1:f.dim1||null,largo:f.largo||null,unidades:f.unidades,
+    base_cotizacion:IA.base?IA.base.cot:null,similitud_max:v.length?Math.max(...v.map(x=>x.similitud)):null,
+    propuesta:{procesos:(r.procesos||[]).map((p,i)=>({proceso:p.proceso,horas:(IA.sel[i]||{}).h,on:(IA.sel[i]||{}).on,tarifa:p.tarifa})),mats:iaMatsOut(),svcs:iaSvcsOut(),costo_total:c.total,pu:IA.pu!=null?IA.pu:iaPuDef(),lead:IA.lead}},extra||{})}).catch(e=>console.warn('ia_registrar',e)); }catch(e){} }
 function iaPuDef(){ const ref=(IA.res&&IA.res.precio||{}).precio_unit_med; const u=Number(IA.f.unidades)||1; return Math.round(ref||(iaCostos().total/u*1.35)||0); }
 function iaPuSet(v){ IA.pu=Number(v)||0; iaPrecUpd(); }
 function iaLeadSet(v){ IA.lead=Number(v)||0; iaPrecUpd(); }
-function iaPrecUpd(){ const u=Number(IA.f.unidades)||1; const pu=IA.pu!=null?IA.pu:iaPuDef(); const sub=pu*u, iva=Math.round(sub*IVA_PCT/100); const c=iaCostos();
+function iaPrecUpd(){ const ce=document.getElementById('ia-comp'); if(ce) ce.innerHTML=iaCompPrecio(); const u=Number(IA.f.unidades)||1; const pu=IA.pu!=null?IA.pu:iaPuDef(); const sub=pu*u, iva=Math.round(sub*IVA_PCT/100); const c=iaCostos();
   const set=(id,t)=>{ const e=document.getElementById(id); if(e) e.textContent=t; };
   set('ia-p-sub',fmt(sub)); set('ia-p-iva',fmt(iva)); set('ia-p-tot',fmt(sub+iva)); set('ia-p-mg',c.total>0?Math.round((sub-c.total)/c.total*100)+'% sobre el costo':'');
   const l=IA.lead!=null?IA.lead:iaLeadDef(); const fe=iaFechaEnt(l); const [y,m,d]=fe.split('-'); set('ia-l-fe',d+'/'+m+'/'+y); }
@@ -2356,6 +2371,7 @@ function iaPasar(){
   const cotId=(document.getElementById('ia-cot')||{}).value; if(!cotId){ toast('Elige la cotización donde va el ítem','error'); return; }
   const r=IA.res; if(!r) return; const procs=[]; (r.procesos||[]).forEach((p,i)=>{ const s=IA.sel[i]; if(s&&s.on&&s.h>0) procs.push({nombre:p.proceso,tarifa:Number(p.tarifa)||0,tiempo:s.h}); });
   const mats=iaMatsOut(), svcs=iaSvcsOut(), dis=IA.dis, flete=IA.flete;
+  iaLog('pasar_item',{id_cotizacion:cotId});
   formItem(null,cotId);
   setTimeout(()=>{ try{
     const g=id=>document.getElementById(id); if(g('i3')) g('i3').value=Number(IA.f.unidades)||1; if(g('i4')) g('i4').value=String(IA.f.descripcion||'').trim();
@@ -2390,7 +2406,7 @@ async function iaCrearCot(){
       costo_total:Math.round(costo),presup_unit:Math.round(costo/u),precio_unit:pu,precio_total:sin};
     const ri=await POST('items',it); const ni=(ri&&ri[0])||it; DB.items.push(ni);
     if(IA.file&&ni.id) await subirArchivo({id_item:ni.id},'plano',IA.file,null);
-    hideBusy(); toast('✅ COT-'+num+' creada con el plano y la propuesta'); updateBadges(); nav('cotizaciones'); detailCot(nc.id);
+    iaLog('crear_cot',{id_cotizacion:nc.id,cotizacion:num}); hideBusy(); toast('✅ COT-'+num+' creada con el plano y la propuesta'); updateBadges(); nav('cotizaciones'); detailCot(nc.id);
   }catch(e){ hideBusy(); console.error(e); toast('❌ '+(e.message||e),'error'); }
 }
 async function cotia(){
@@ -2398,7 +2414,7 @@ async function cotia(){
   const banner=moduleBanner('🤖','Cotizador IA','Sube un plano: busca piezas parecidas ya cotizadas y propone procesos, máquinas, horas y precio');
   const f=IA.f, r=IA.res, d=IA.det;
   const inp=(k,l,ph,t)=>`<div class="field"><label>${l}</label><input ${t?`type="${t}"`:''} value="${esc(f[k]??'')}" placeholder="${ph||''}" oninput="iaSet('${k}',this.value)"></div>`;
-  const det=d&&!d.imagen?`<div style="font-size:12px;color:var(--muted);margin:6px 0">Detectado en el plano: ${d.cliente?`cliente <b>${esc(d.cliente)}</b> · `:''}${(d.servicios&&d.servicios.length)?`servicio(s): <b>${esc(d.servicios.map(x=>x.nombre+(x.dureza?' '+x.dureza:'')).join(', '))}</b> · `:''}${d.material?`material <b>${esc(d.material)}</b> · `:''}${d.dim1?`Ø máx <b>${d.dim1}</b> · `:''}${d.largo?`largo aprox. <b>${d.largo}</b> · `:''}${d.roscas} rosca(s) · ${d.agujeros} Ø adicionales · ${d.secciones} sección(es) · ${d.tolerancias} tolerancia(s). <i>Confirma los datos antes de estimar.</i></div>`:'';
+  const det=d&&!d.imagen?`<div style="font-size:12px;color:var(--muted);margin:6px 0">Detectado en el plano: ${d.cliente?`cliente <b>${esc(d.cliente)}</b> · `:`<span style="color:#b45309">cliente no identificado (elígelo o escríbelo) · </span>`}${(d.servicios&&d.servicios.length)?`servicio(s): <b>${esc(d.servicios.map(x=>x.nombre+(x.dureza?' '+x.dureza:'')).join(', '))}</b> · `:''}${d.material?`material <b>${esc(d.material)}</b> · `:''}${d.dim1?`Ø máx <b>${d.dim1}</b> · `:''}${d.largo?`largo aprox. <b>${d.largo}</b> · `:''}${d.roscas} rosca(s) · ${d.agujeros} Ø adicionales · ${d.secciones} sección(es) · ${d.tolerancias} tolerancia(s). <i>Confirma los datos antes de estimar.</i></div>`:'';
   let h=banner+`<div class="card" style="padding:14px;margin-top:10px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><label class="btn btn-primary" style="cursor:pointer">📐 Subir plano (PDF)<input type="file" accept="application/pdf,image/*" style="display:none" onchange="iaLeerPlano(this)"></label><span id="ia-prev" style="font-size:12px;color:var(--muted)">${esc(IA.nom||'Ningún plano cargado')}</span></div>${det}${IA.img?`<div style="margin:8px 0"><img src="${IA.img}" onclick="iaVerPlano()" style="max-height:260px;max-width:100%;border:1px solid var(--border);border-radius:8px;cursor:zoom-in;background:#fff"><div style="font-size:11px;color:var(--muted)">Toca el plano para verlo en grande</div></div>`:''}
     <div class="form-grid">${inp('descripcion','Descripción de la pieza','Ej: arandela separadora, buje, eje…')}<div class="field"><label>Material</label><input list="ia-matl0" value="${esc(f.material||'')}" placeholder="SAE 1045, INOX 304… (lista del catálogo)" oninput="iaSet('material',this.value)" onchange="iaSet('material',this.value)"><datalist id="ia-matl0">${(DB.materiales||[]).map(x=>`<option value="${esc(x.material)}">`).join('')}</datalist></div>${inp('dim1','Ø mayor (mm)','','number')}${inp('largo','Largo / espesor (mm)','','number')}${inp('unidades','Unidades','1','number')}<div class="field"><label>Cliente</label><input list="ia-cli" value="${esc(f.empresa||'')}" placeholder="Escribe o elige un cliente de la lista" oninput="iaSet('empresa',this.value)" onchange="iaSet('empresa',this.value)" autocomplete="off"><datalist id="ia-cli">${(DB.clientes||[]).map(c=>`<option value="${esc(c.empresa)}">`).join('')}</datalist></div></div>
     <div style="margin-top:10px"><button class="btn btn-primary" onclick="iaEstimar()">🤖 Estimar procesos y precio</button></div></div>`;
@@ -2409,7 +2425,7 @@ async function cotia(){
       const filas=P.map((p,i)=>{ const s=IA.sel[i]||{on:true,h:p.horas_med}; return `<tr><td><input type="checkbox" ${s.on?'checked':''} onchange="iaTog(${i},this.checked)"></td><td><b>${esc(p.proceso)}</b><div style="font-size:11px;color:var(--muted)">${esc(p.maquina||'')} · en ${Math.round(p.frecuencia*100)}% de las piezas parecidas</div></td><td><input type="number" step="0.05" min="0" value="${s.h}" style="width:80px" onchange="iaH(${i},this.value)"> h</td><td style="font-size:12px;color:var(--muted)">${p.horas_p25}–${p.horas_p75} h</td><td>${fmt(p.tarifa)}</td><td id="ia-c${i}" style="font-family:var(--mono)">${fmt(Math.round((Number(p.tarifa)||0)*s.h*(Number(f.unidades)||1)))}</td></tr>`; }).join('');
       const vec=(r.vecinos||[]).map((v,vi)=>`<tr><td>${Math.round(v.similitud*100)}%</td><td>COT-${v.cotizacion}<div style="font-size:11px;color:var(--muted)">${esc(v.empresa||'')}</div></td><td style="white-space:normal;min-width:180px">${esc(v.descripcion||'')}<div style="font-size:11px;color:var(--muted)">${esc(v.material||'')}${v.dim1?' · Ø'+v.dim1:''}${v.largo?' × '+v.largo:''} · ${v.unidades||''} und</div></td><td style="white-space:normal;font-size:12px">${esc(v.procesos||'—')}</td><td>${v.precio_unit?fmt(v.precio_unit):'—'}</td><td>${v.id_item?`<button class="btn btn-sm btn-primary" onclick="iaUsarVec(${vi})">✅ Usar este</button>`:''}</td></tr>`).join('');
       const cots=misCots().filter(c=>!['APROBADA','RECHAZADA','CANCELADA'].includes(String(c.estado||'').toUpperCase())).slice(0,80);
-      h+=`<div class="card" style="padding:14px;margin-top:10px"><h3 style="margin:0 0 8px">${IA.base?`Propuesta · tiempos de COT-${IA.base.cot} (${IA.base.sim}% parecida)`:`Propuesta · basada en ${r.n} piezas parecidas`}</h3>${IA.base?`<div style="margin-bottom:8px;font-size:12px">Se tomaron los procesos y horas de esa pieza; los datos de tu plano se conservan. <a href="#" onclick="iaVolverProm();return false">↩ Volver al promedio de parecidas</a></div>`:''}
+      h+=`<div class="card" style="padding:14px;margin-top:10px">${iaConf()||''}${iaDup()}<h3 style="margin:0 0 8px">${IA.base?`Propuesta · tiempos de COT-${IA.base.cot} (${IA.base.sim}% parecida)`:`Propuesta · basada en ${r.n} piezas parecidas`}</h3>${IA.base?`<div style="margin-bottom:8px;font-size:12px">Se tomaron los procesos y horas de esa pieza; los datos de tu plano se conservan. <a href="#" onclick="iaVolverProm();return false">↩ Volver al promedio de parecidas</a></div>`:''}
         ${P.length?`<div class="tbl-wrap"><div class="tbl-scroll"><table class="data-tbl"><thead><tr><th></th><th>Proceso / máquina</th><th>Horas por unidad</th><th>Rango histórico</th><th>Tarifa/h</th><th>Costo (${Number(f.unidades)||1} und)</th></tr></thead><tbody>${filas}</tbody></table></div></div>`:'<div style="color:var(--muted)">Las piezas parecidas no comparten un proceso en común: revisa los parecidos abajo.</div>'}
         ${(()=>{ const M=IA.mats||[], S=IA.svcs||[]; const inp='style="width:110px"';
   const dl='<datalist id="ia-matl">'+(DB.materiales||[]).map(x=>`<option value="${esc(x.material)}">`).join('')+'</datalist>';
@@ -2425,6 +2441,7 @@ async function cotia(){
             <div><label style="font-size:11px;font-weight:700;color:var(--muted)">ENTREGA (DÍAS HÁBILES)</label><br><input type="number" style="width:100px" value="${IA.lead!=null?IA.lead:''}" oninput="iaLeadSet(this.value)"></div>
             <div style="font-size:13px">Fecha estimada <b id="ia-l-fe"></b>${IA.leadH?`<div style="font-size:11px;color:var(--muted)">piezas parecidas: ${IA.leadH.min}–${IA.leadH.max} días (mediana ${IA.leadH.med})</div>`:'<div style="font-size:11px;color:var(--muted)">calculado con horas + servicios (sin histórico)</div>'}</div>
           </div>
+          <div id="ia-comp" style="font-size:12px;color:var(--muted);margin-top:8px"></div>
         </div>
         ${pr.precio_unit_med?`<div style="font-size:13px">Precio unitario que se cobró en piezas parecidas: <b>${fmt(pr.precio_unit_med)}</b> (rango ${fmt(pr.precio_unit_p25)} – ${fmt(pr.precio_unit_p75)}). ${r.material_sugerido&&!f.material?`Material más común: <b>${esc(r.material_sugerido)}</b>.`:''}</div>`:''}
         <div style="font-size:11px;color:var(--muted);margin-top:6px">Referencia calculada con tu histórico de cotizaciones. Los costos de materiales y servicios son editables; el margen lo defines tú en el ítem.</div>
