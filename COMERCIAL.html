@@ -2196,8 +2196,8 @@ function iaParsePlano(txt,nombreArchivo){
   let T=String(txt||'').replace(/\s+/g,' ');
   T=T.replace(/\b\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b/g,' ').replace(/\b\d{1,3}\s?°/g,' ').replace(/\b\d\s?:\s?\d\b/g,' ').replace(/\b(19|20)\d{2}\b/g,' ');
   const U=T.toUpperCase();
-  const MATS=/(SAE[\s-]*\d{2,4}|AISI[\s-]*\d{3,4}|ACERO[\s-]*(?:INOX\w*|\d{3,4}\w*)?|INOX\w*|ALUMINIO[\s-]*\d{0,4}|BRONCE[\s-]*(?:SAE[\s-]*)?\d{0,3}|DELRIN|NYLON\w*|TEFL[OÓ]N|POLIURETANO|UHMW|PEEK|\b(?:6061|7075|4140|1020|1045|8620|304|316|P20|D2|A36)\b)/;
-  let material=''; const im=U.search(/MATERIAL/); if(im>=0){ const m=U.slice(im,im+120).match(MATS); if(m) material=m[0].replace(/\s*-\s*/g,' ').replace(/\s+/g,' ').trim(); }
+  const MATS=/(SAE[\s-]*\d{2,4}|AISI[\s-]*(?:[A-Z]\d{1,2}|\d{3,4}[A-Z]?)|ASTM[\s-]*A\s?\d{2,4}|ACERO[\s-]*INOX\w*(?:[\s-]*(?:AISI[\s-]*)?\d{3}L?)?|ACERO[\s-]*\d{3,4}\w*|ACERO|INOX\w*(?:[\s-]*\d{3}L?)?|STAINLESS(?:\s+STEEL)?(?:\s+\d{3}L?)?|ALUMINIO[\s-]*\d{0,4}|ALUMINUM[\s-]*\d{0,4}|BRONCE[\s-]*(?:FOSFORADO|SAE[\s-]*\d{2,3}|\d{0,3})|BRONZE|BRASS|LAT[OÓ]N|COBRE|COPPER|HIERRO\s+FUNDIDO(?:\s+[A-Z]{1,2}\s?\d{2,3})?|FUNDICI[OÓ]N|CAST\s+IRON|TOOL\s+STEEL|DELRIN|ACETAL|NYLON\w*|NAYLON|TEFL[OÓ]N|PTFE|POLIURETANO|UHMW|PEEK|POLIETILENO|HDPE|PVC|ACR[IÍ]LICO|TUFNOL|TITANIO|TITANIUM|INCONEL|\b(?:6061|7075|2024|4140|4340|1020|1045|8620|304|316L?|P20|D2|A2|O1|H13|M2|S7|A36)\b)/;
+  let material=''; for(const mm of U.matchAll(/MATERIAL/g)){ const m=U.slice(mm.index,mm.index+300).replace(/\S*$/,'').match(MATS); if(m){ material=m[0].replace(/\s*-\s*/g,' ').replace(/\s+/g,' ').trim(); break; } }
   if(!material){ const m=U.match(MATS); if(m) material=m[0].replace(/\s*-\s*/g,' ').replace(/\s+/g,' ').trim(); }
   const _cut=T.search(/PLANO\s*#|PROPIEDAD EXCLUSIVA|DIBUJ[OÓ]|MATERIAL|CONTENIDO/i); const TN=(_cut>40?T.slice(0,_cut):T);   // las cotas están antes del cuadro de datos
   const dia=[...TN.matchAll(/[ØøΦ⌀∅]\s*(\d{1,3}(?:[.,]\d{1,2})?)/g)].map(m=>_iaNum(m[1])).filter(Boolean);
@@ -2242,15 +2242,142 @@ function iaParsePlano(txt,nombreArchivo){
       .forEach(([re,n])=>{ if(re.test(N3)) procs.push(n); }); }catch(e){}
   return {material,dim1,largo,roscas,agujeros:nAguj,secciones:secc,tolerancias:tol,descripcion:nom,cliente,servicios,pulgadas:pulg,procesos:procs};
 }
+/* ===== Lector de planos por código: texto con posición + geometría vectorial (sin IA) ===== */
+async function iaExtraer(pg,lib){
+  const vp=pg.getViewport({scale:1}), W=vp.width, H=vp.height, U=lib.Util, O=lib.OPS;
+  // 1) texto con posición, unido por renglón
+  const tc=await pg.getTextContent(); const raw=[], rot=[];
+  for(const it of tc.items){ const s=(it.str||'').trim(); if(!s) continue; const m=U.transform(vp.transform,it.transform); const h=Math.hypot(m[2],m[3])||8;
+    if(Math.abs(m[1])>Math.abs(m[0])){ const wr=Math.abs(it.width*vp.scale)||s.length*h*0.5; rot.push({s,x:Math.min(m[4],m[4]-h),y:Math.min(m[5],m[5]-wr),w:h,h:wr,rot:true}); continue; }    // texto girado: línea suelta
+    raw.push({s,x:m[4],y:m[5]-h,w:Math.abs(it.width*vp.scale)||s.length*h*0.5,h}); }
+  raw.sort((a,b)=>a.y-b.y||a.x-b.x); const rows=[];
+  for(const t of raw){ const r=rows.find(r=>Math.abs(r.y-t.y)<Math.max(r.h,t.h)*0.45); if(r){ r.it.push(t); } else rows.push({y:t.y,h:t.h,it:[t]}); }
+  const L=[];
+  rows.forEach(r=>{ r.it.sort((a,b)=>a.x-b.x); let cur=null;
+    r.it.forEach(t=>{ if(cur&&t.x-(cur.x+cur.w)<r.h*0.8){ const gap=t.x-(cur.x+cur.w); cur.s+=(gap>r.h*0.2?' ':'')+t.s; cur.w=t.x+t.w-cur.x; }
+      else { cur={s:t.s,x:t.x,y:t.y,w:t.w,h:t.h}; L.push(cur); } }); });
+  const filas=rows.map(r=>r.it.slice().sort((p,q)=>p.x-q.x).map(t=>t.s).join('  '));
+  rot.sort((p,q)=>p.x-q.x||p.y-q.y); rot.forEach(t=>L.push(t));
+  // 2) geometría vectorial (trazos del dibujo)
+  const ol=await pg.getOperatorList(); const fa=ol.fnArray, aa=ol.argsArray; let ctm=[1,0,0,1,0,0], lw=1; const st=[]; const shapes=[];
+  for(let i=0;i<fa.length;i++){ const f=fa[i], a=aa[i];
+    if(f===O.save) st.push([ctm.slice(),lw]);
+    else if(f===O.restore){ const p=st.pop(); if(p){ ctm=p[0]; lw=p[1]; } }
+    else if(f===O.transform) ctm=U.transform(ctm,a);
+    else if(f===O.setLineWidth) lw=a[0];
+    else if(f===O.constructPath){ if(fa[i+1]===O.clip||fa[i+1]===O.eoClip) continue;
+      const ops=a[0], co=a[1]; let k=0, curves=0, lines=0, rect=0; const pts=[];
+      for(const op of ops){
+        if(op===O.moveTo||op===O.lineTo){ pts.push([co[k],co[k+1]]); k+=2; if(op===O.lineTo) lines++; }
+        else if(op===O.curveTo){ pts.push([co[k],co[k+1]],[co[k+2],co[k+3]],[co[k+4],co[k+5]]); k+=6; curves++; }
+        else if(op===O.curveTo2||op===O.curveTo3){ pts.push([co[k],co[k+1]],[co[k+2],co[k+3]]); k+=4; curves++; }
+        else if(op===O.rectangle){ const x=co[k],y=co[k+1],w=co[k+2],h=co[k+3]; pts.push([x,y],[x+w,y+h]); k+=4; rect++; }
+      }
+      if(!pts.length) continue; const M=U.transform(vp.transform,ctm); let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;
+      pts.forEach(p=>{ const X=M[0]*p[0]+M[2]*p[1]+M[4], Y=M[1]*p[0]+M[3]*p[1]+M[5]; if(X<x1)x1=X; if(X>x2)x2=X; if(Y<y1)y1=Y; if(Y>y2)y2=Y; });
+      const w=x2-x1, h=y2-y1; if(Math.max(w,h)<3) continue; if(w>W*0.85&&h>H*0.85) continue;   // marco de la hoja
+      let poly=false, cuad=0; const P=pts.map(p=>[M[0]*p[0]+M[2]*p[1]+M[4], M[1]*p[0]+M[3]*p[1]+M[5]]);
+      if(!curves&&!rect&&lines>=3){
+        if(P.length>=12&&Math.abs(w-h)<0.08*Math.max(w,h)){ const cx=(x1+x2)/2, cy=(y1+y2)/2; const rr=P.map(p=>Math.hypot(p[0]-cx,p[1]-cy)); const mr=rr.reduce((a,b)=>a+b,0)/rr.length; const dv=Math.sqrt(rr.reduce((a,b)=>a+(b-mr)*(b-mr),0)/rr.length); if(mr>1&&dv/mr<0.03) poly=true; }
+        if(!poly&&P.length>=4&&P.length<=6&&P.every(p=>(Math.abs(p[0]-x1)<0.6||Math.abs(p[0]-x2)<0.6)&&(Math.abs(p[1]-y1)<0.6||Math.abs(p[1]-y2)<0.6))) cuad=1; }
+      shapes.push({x1,y1,x2,y2,w,h,curves:poly?4:curves,lines:poly?0:lines,rect:cuad?1:rect,lw:lw*Math.hypot(M[0],M[1])});
+    } }
+  return {W,H,L,shapes,filas};
+}
+const _iaNumT=t=>{ const n=parseFloat(String(t).replace(',','.')); return isFinite(n)?n:null; };
+function iaAnalizarPlano(ex){
+  const {W,H,L}=ex; let shapes=ex.shapes.slice();
+  // cajetín: caja más chica que contenga la mayoría de las palabras ancla, o su envolvente
+  const AN=/^(MATERIAL|TITLE|DWG|DRAWN|DRAWING|SCALE|ESCALA|CONTENIDO|DIBUJ|PLANO|REV|APPROVED|APROB|UNLESS|TOLERANC|FRACT|HEAT|FINISH|CLIENTE|CUSTOMER|ECN|SHEET|SIZE)/i;
+  const anc=L.filter(t=>AN.test(t.s)); let blk=null;
+  if(anc.length>=2){ let best=null,bn=0;
+    shapes.forEach(s=>{ if(s.w<40||s.h<30||s.w>W*0.8||s.h>H*0.6) return; const n=anc.filter(t=>t.x>=s.x1-2&&t.x+t.w<=s.x2+2&&t.y>=s.y1-2&&t.y+t.h<=s.y2+2).length; if(n>=3&&(n>bn||(n===bn&&s.w*s.h<best.w*best.h))){ best=s; bn=n; } });
+    if(best) blk={x1:best.x1,y1:best.y1,x2:best.x2,y2:best.y2};
+    else { const gr=[]; anc.forEach(t=>{ const g=gr.find(g=>g.some(u=>Math.abs(u.x-t.x)<90&&Math.abs(u.y-t.y)<60)); if(g) g.push(t); else gr.push([t]); }); gr.sort((a,b)=>b.length-a.length); const g=gr[0];
+      if(g&&g.length>=2){ const xs=g.map(t=>t.x), ys=g.map(t=>t.y), xe=g.map(t=>t.x+t.w), ye=g.map(t=>t.y+t.h); blk={x1:Math.min(...xs)-10,y1:Math.min(...ys)-10,x2:Math.max(...xe)+10,y2:Math.max(...ye)+40}; } } }
+  const dentro=(o,b)=>{ if(!b) return false; const cx=o.x+(o.w||0)/2, cy=o.y+(o.h||0)/2; return cx>=b.x1-2&&cx<=b.x2+2&&cy>=b.y1-2&&cy<=b.y2+2; };
+  const Lb=L.filter(t=>dentro(t,blk)), Ld=L.filter(t=>!dentro(t,blk));
+  const blq=Lb.map(t=>t.s).join(' | '), dib=Ld.map(t=>t.s).join(' | ');
+  // unidades
+  const all=(blq+' '+dib).toUpperCase(); const nums=[]; const dia=[]; let roscas=0, agujeros=0;
+  Ld.forEach(t=>{ const s=t.s; const U=s.toUpperCase();
+    const mh=[...U.matchAll(/(\d+)\s*[X×]\s*[ØøΦ⌀∅]\s*(\d*[.,]?\d+)/g)]; mh.forEach(m=>{ agujeros+=parseInt(m[1])||0; });
+    if(/\bTHRU\b|PASANTE/.test(U)&&!mh.length) agujeros++;
+    roscas+=(U.match(/\bM\s?\d{1,2}(?:[.,]\d+)?\s?[X×]\s?\d(?:[.,]\d+)?|(?:#\s?\d{1,2}|\b\d{1,2}\/\d{1,2})\s?-\s?\d{1,2}\s?(?:UN[CF]|NP[TF])?\b/g)||[]).length;
+    if(/\b(?:\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}|\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4})\b/.test(s)&&!/[ØøΦ⌀∅]/.test(s)) return;
+    const TOL=/\s*(?:±\s*\d*[.,]?\d+|[+-]\s*\d*[.,]?\d+\s*\/\s*[+-]?\s*\d*[.,]?\d+|[+-]\s*\d*[.,]?\d+(?:\s+[+-]\s*\d*[.,]?\d+)?|[hHgGjJkKfF]\d{1,2}(?:\/[a-zA-Z]\d{1,2})?)\s*$/;
+    let s2=s; for(let q=0;q<3;q++) s2=s2.replace(TOL,'');
+    const noDim=/°|CHAMFER|CHAFL|\bX\s*45|\bTOL|\bRA\b|\bRZ\b|HRC|\bTHRU\b|ESCALA|SCALE|^\d?\.\d+\s+[A-C]$|^[+\-]\s?\.?\d|^[RCMrcm#]\s?\d|^\d+\s*[X×]\s|\bM\s?\d{1,2}\s?[X×]|^#\d|^\d{1,2}\/\d{1,2}\s?-/i.test(s2);
+    const mc=s2.match(/^([^\d\s.,]{0,2})\s*(\d*[.,]\d+|\d+)\s*(?:mm|MM|in|IN)?$/);
+    if(mc&&!noDim){ const v=_iaNumT(mc[2]); if(v!=null&&v>0){ if(/[ØøΦ⌀∅ɸ]/.test(mc[1])){ dia.push(v); nums.push({v,dia:true}); } else nums.push({v,dia:false,s}); } }
+  });
+  const plain=nums.filter(n=>!n.dia).map(n=>n.v);
+  const todos=nums.map(n=>n.v); const dec3=todos.filter(v=>/\./.test(String(v))&&String(v).split('.')[1].length>=3).length;
+  let inch=/\bINCH(ES)?\b|PULGADA|FRACT|\bIN\b|\.XXX|\bX?\.XX\b/.test(all); const mm=/\bMM\b|MILIMETR|\bMETRIC/.test(all);
+  if(!inch&&!mm&&todos.length>=2&&dec3/todos.length>=0.5) inch=true; if(inch&&mm&&!/FRACT|\.XXX|\bINCH/.test(all)) inch=false;
+  const k=inch?25.4:1;
+  // geometría: solo trazo grueso del dibujo, fuera del cajetín
+  let sh=shapes.filter(s=>!(blk&&dentro({x:(s.x1+s.x2)/2,y:(s.y1+s.y2)/2},blk)));
+  const lws=sh.map(s=>s.lw).sort((a,b)=>a-b); if(lws.length>=3&&lws[lws.length-1]>lws[0]*1.5){ const thr=lws[lws.length-1]*0.7; const th=sh.filter(s=>s.lw>=thr); if(th.length>=2) sh=th; }
+  sh.forEach(s=>{ s.circ=s.curves>=4&&!s.lines&&!s.rect&&Math.abs(s.w-s.h)<0.1*Math.max(s.w,s.h); });
+  // vistas = grupos de trazos cercanos (sin los círculos); los círculos se miran aparte
+  const circles=sh.filter(s=>s.circ).sort((a,b)=>b.w-a.w);
+  const cl=[]; sh.filter(s=>!s.circ).sort((a,b)=>b.w*b.h-a.w*a.h).forEach(s=>{ const g=cl.find(c=>!(s.x1>c.x2+10||s.x2<c.x1-10||s.y1>c.y2+10||s.y2<c.y1-10)); if(g){ g.x1=Math.min(g.x1,s.x1); g.y1=Math.min(g.y1,s.y1); g.x2=Math.max(g.x2,s.x2); g.y2=Math.max(g.y2,s.y2); g.n++; } else cl.push({x1:s.x1,y1:s.y1,x2:s.x2,y2:s.y2,n:1}); });
+  for(let ch=1;ch;){ ch=0; for(let i=0;i<cl.length&&!ch;i++) for(let j=i+1;j<cl.length&&!ch;j++){ const a=cl[i],b=cl[j]; if(!(b.x1>a.x2+10||b.x2<a.x1-10||b.y1>a.y2+10||b.y2<a.y1-10)){ a.x1=Math.min(a.x1,b.x1); a.y1=Math.min(a.y1,b.y1); a.x2=Math.max(a.x2,b.x2); a.y2=Math.max(a.y2,b.y2); a.n+=b.n; cl.splice(j,1); ch=1; } } }
+  cl.forEach(c=>{ c.w=c.x2-c.x1; c.h=c.y2-c.y1; });
+  const best=(ds,ls,ratio)=>{ let r=null; ds.forEach(D=>ls.forEach(Lv=>{ if(!(D>0&&Lv>0)) return; const e=Math.abs(Lv/D-ratio)/ratio; if(!r||e<r.e-0.012||(Math.abs(e-r.e)<=0.012&&D*Lv>r.D*r.L)) r={D,L:Lv,e:r?Math.min(e,r.e):e}; })); return r; };
+  const pool=[...new Set(plain.concat(dia))]; const out={unidad:inch?'in':'mm',tipo:null,geo:'',nivel:'',D:null,L:null,A:null,E:null};
+  const dTok=[...new Set(dia)];
+  const plaTxt=/\b(PLACA|PLATE|PLATINA|SOPORTE|BRACKET|BASE|LAMINA|L[ÁA]MINA|BLOQUE|BLOCK)\b/.test(all);
+  let circ=null; if(!plaTxt&&circles.length){ const dc=circles[0].w; if(cl.some(c=>[c.w,c.h].some(v=>Math.abs(v-dc)/dc<0.2))||sh.some(q=>!q.circ&&[q.w,q.h].some(v=>Math.abs(v-dc)/dc<0.1))) circ=circles[0]; }
+  if(circ){ out.tipo='Cilindro'; const dc=circ.w; let lado=null;
+    cl.forEach(c=>{ const mn=Math.min(c.w,c.h), mx=Math.max(c.w,c.h); const e=Math.abs(mn-dc)/dc, e2=Math.abs(mx-dc)/dc; if(e<0.2||e2<0.2){ const sc=Math.min(e,e2); if(!lado||sc<lado.sc) lado={sc,ax:(e<=e2?mx:mn)}; } });
+    const ext=[]; sh.filter(s=>!s.circ).forEach(s=>{ ext.push(s.w,s.h); }); cl.forEach(c=>ext.push(c.w,c.h)); const ex2=ext.filter(v=>v>3); let r2=null;
+    const poolL=plain.length?[...new Set(plain)]:pool;
+    [true,false].forEach(sinIgual=>{ if(r2) return; const dmax=dTok.length?Math.max(...dTok):0; pool.forEach(D=>poolL.forEach(Lv=>{ if(!(D>0&&Lv>0)||(sinIgual&&Math.abs(Lv-D)/D<0.02)||(!sinIgual&&(Math.abs(Lv-D)/D>=0.02||D<dmax))) return; const t=Lv*dc/D; let e=1e9; ex2.forEach(v=>{ const d=Math.abs(v-t)/t; if(d<e) e=d; });
+      if(e<0.1&&(!r2||e<r2.e-0.01||(Math.abs(e-r2.e)<=0.01&&D*Lv>r2.D*r2.L))) r2={D,L:Lv,e:r2?Math.min(e,r2.e):e}; })); });
+    if(r2){ out.D=r2.D; out.L=r2.L; out.nivel=r2.e<0.03?'alta':'media'; out.geo='círculo '+dc.toFixed(0)+' pt, largo verificado en el dibujo'; }
+    else if(lado){ const ratio=lado.ax/dc; const r=best(dTok.length?dTok:pool,pool,ratio); if(r){ out.D=r.D; out.L=r.L; out.nivel=r.e<0.06?'alta':(r.e<0.25?'media':''); out.geo='círculo '+dc.toFixed(0)+' pt, vista lateral '+lado.ax.toFixed(0)+' pt'; } } }
+  else if(cl.length){ const rects=sh.filter(s=>s.rect>0&&!s.circ&&Math.min(s.w,s.h)>3).map(s=>({x1:s.x1,y1:s.y1,x2:s.x2,y2:s.y2,w:s.w,h:s.h,r:1}));
+    const g=(rects.length?rects:cl).slice().sort((a,b)=>b.w*b.h-a.w*a.h)[0]; const mx=Math.max(g.w,g.h), mn=Math.min(g.w,g.h);
+    const cilTxt=!plaTxt&&(dia.length>0||/\b(EJE|SHAFT|BUJE|BUSHING|ARANDELA|PIN|PASADOR|TORNILLO|ROLLER|RODILLO|CAP|TAPA|TUBO|TUBE|BOCINA)\b/.test(all));
+    if(cilTxt){ out.tipo='Cilindro'; const r=best(dTok.length?dTok:pool,pool,mx/mn); if(r&&r.e<0.25){ out.D=r.D; out.L=r.L; out.nivel=r.e<0.06?'alta':'media'; out.geo='vista '+mx.toFixed(0)+'×'+mn.toFixed(0)+' pt'; } }
+    else { out.tipo='Platina'; const r=best(pool,pool,mx/mn); if(r&&r.e<0.25){ const a=Math.max(r.D,r.L), b=Math.min(r.D,r.L); out.A=a; out.L=b; out.nivel=r.e<0.06?'alta':'media'; out.geo='vista '+mx.toFixed(0)+'×'+mn.toFixed(0)+' pt';
+      const sc=mx/a; const fin=(rects.length?rects:cl).filter(c=>c!==g&&Math.min(c.w,c.h)>1.2&&!(Math.min(c.x2,g.x2)-Math.max(c.x1,g.x1)>0.5*Math.min(c.w,g.w)&&Math.min(c.y2,g.y2)-Math.max(c.y1,g.y1)>0.5*Math.min(c.h,g.h))).map(c=>({c,e:Math.abs(Math.max(c.w,c.h)-mx)/mx,t:Math.min(c.w,c.h)})).filter(o=>o.e<0.08).sort((p,q)=>p.t-q.t)[0];
+      if(fin){ const et=fin.t/sc; const near=pool.filter(v=>Math.abs(v-et)/et<0.12).sort((p,q)=>Math.abs(p-et)-Math.abs(q-et))[0]; out.E=near||Math.round(et*10)/10; } } } }
+  // medidas en mm
+  const R=v=>v==null?null:Math.round(v*k*10)/10;
+  const res={unidad:out.unidad,tipo:out.tipo,nivel:out.nivel,geo:out.geo,bloque:blq,dibujo:dib,roscas,agujeros,L:Ld};
+  if(out.tipo==='Cilindro'&&out.D){ res.dim1=R(out.D); res.largo=R(out.L); }
+  if(out.tipo==='Platina'&&out.A){ res.largo=R(out.A); res.ancho=R(out.L); res.dim1=R(out.E); }
+  // tolerancias y GD&T en el dibujo
+  res.tolerancias=(dib.match(/[±]\s?\.?\d|[+]\s?\.?\d+\s?\/\s?[-–]\s?\.?\d+|\b[HhGgJjKk]\d{1,2}\b|\bRa\s?\d|\b0?\.0\d{2,3}\s+[A-C]\b|PLANITUD|PARALELISMO|CONCENTRICIDAD|PERPENDICULARIDAD|\b(?:FLATNESS|PARALLEL(?:ISM)?|CONCENTRICITY|RUNOUT|PERPENDICULARITY)\b/gi)||[]).length;
+  const mt=blq.match(/(?:TITLE|T[IÍ]TULO|CONTENIDO|DESCRIPCI[OÓ]N|DESCRIPTION)\s*[:.]?\s*\|?\s*([^|]{3,60})/i); res.nombre=mt?mt[1].trim():'';
+  const mp=(blq+' | '+dib).match(/(?:DWG\.?\s*NO\.?|DRAWING\s*NO\.?|PLANO\s*#|PLANO\s*N[°O]?\.?|N[ÚU]MERO\s*DE\s*PLANO)\s*[:.]?\s*\|?\s*([A-Z0-9][A-Z0-9\-_.\/]{2,24})/i); res.plano=mp?mp[1]:'';
+  const me=(blq+' | '+dib).match(/(?:SCALE|ESCALA)\s*[:.]?\s*\|?\s*(\d+\s?:\s?\d+)/i); res.escala=me?me[1].replace(/\s/g,''):'';
+  res.escaneado=L.length<2;
+  const hint=/LISTA\s+DE\s+PARTES|PARTS?\s+LIST|BILL\s+OF\s+MATERIAL|\bBOM\b|ASSEMBLY|ENSAMBLE|CONJUNTO|SUBCONJUNTO/.test(all);
+  const partes=[]; (ex.filas||[]).forEach(f=>{ const m=f.match(/^\s*(\d{1,3})\s+(\d{1,3})\s+([A-Za-zÁÉÍÓÚÑ][^|]{3,80})$/); if(m) partes.push({item:+m[1],cant:+m[2],desc:m[3].trim()}); });
+  res.partes=partes; res.ensamble=partes.length>=2&&(hint||partes.length>=3);
+  return res;
+}
+
 async function iaLeerPlano(inp){
   const f=inp.files&&inp.files[0]; if(!f) return; IA.file=f; IA.nom=f.name; IA.img=null; IA.ia=null; IA.det=null; IA.res=null;
   const prev=document.getElementById('ia-prev'); if(prev) prev.innerHTML='<span style="color:var(--muted)">Leyendo plano…</span>';
   try{
     if(/pdf$/i.test(f.name)||f.type==='application/pdf'){
       const lib=await _iaLoadPdfJs(); const buf=await f.arrayBuffer(); const pdf=await lib.getDocument({data:buf}).promise; let txt='';
-      for(let p=1;p<=Math.min(pdf.numPages,3);p++){ const pg=await pdf.getPage(p); const c=await pg.getTextContent(); txt+=' '+c.items.map(i=>i.str).join(' '); }
+      let ex2=null;
+      for(let p=1;p<=Math.min(pdf.numPages,3);p++){ const pg=await pdf.getPage(p); const c=await pg.getTextContent(); txt+=' '+c.items.map(i=>i.str).join(' ');
+        if(p===1){ try{ ex2=iaAnalizarPlano(await iaExtraer(pg,lib)); }catch(e){ console.warn('lector geométrico',e); } } }
       try{ const pg1=await pdf.getPage(1); const vp=pg1.getViewport({scale:2}); const cv=document.createElement('canvas'); cv.width=vp.width; cv.height=vp.height; const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height); await pg1.render({canvasContext:cx,viewport:vp}).promise; IA.img=cv.toDataURL('image/jpeg',0.85); }catch(e){ console.warn('vista previa',e); }
       const d=iaParsePlano(txt,f.name); IA.det=d;
+      if(ex2){ d.v2=ex2; if(ex2.dim1||ex2.largo){ d.pulgadas=ex2.unidad==='in'; if(ex2.dim1) d.dim1=ex2.dim1; if(ex2.largo) d.largo=ex2.largo; if(ex2.ancho) IA.f.ancho=ex2.ancho; if(ex2.tipo&&ex2.tipo!=='Otra') IA.f.geometria=ex2.tipo; d.valida=ex2.nivel; }
+        else { d.pulgadas=ex2.unidad==='in'; }
+        if(ex2.ensamble) d.ensamble=ex2.partes; if(ex2.escaneado) d.escaneado=true;
+        if(ex2.roscas) d.roscas=ex2.roscas; if(ex2.agujeros) d.agujeros=ex2.agujeros; if(ex2.tolerancias) d.tolerancias=ex2.tolerancias;
+        if(ex2.nombre&&(!d.descripcion||/\.pdf$|^[A-Z0-9 _-]{1,12}$/i.test(d.descripcion))) d.descripcion=ex2.nombre; if(ex2.plano) d.plano=ex2.plano; }
       if(d.descripcion&&!IA.f.descripcion) IA.f.descripcion=d.descripcion; if(d.cliente&&!IA.f.empresa) IA.f.empresa=d.cliente; if(d.material) IA.f.material=d.material; if(d.dim1) IA.f.dim1=d.dim1; if(d.largo) IA.f.largo=d.largo;
       if(!txt.trim()) toast('El PDF no trae texto (es una imagen escaneada). Completa las medidas a mano.','error');
     } else { try{ IA.img=await new Promise((ok,no)=>{ const fr=new FileReader(); fr.onload=()=>ok(fr.result); fr.onerror=no; fr.readAsDataURL(f); }); }catch(e){} IA.det={imagen:true}; toast('Imagen cargada: escribe a mano material y medidas (la lectura automática es para PDF).'); }
@@ -2478,7 +2605,7 @@ async function cotia(){
   const banner=moduleBanner('🤖','Cotizador IA','Sube un plano: busca piezas parecidas ya cotizadas y propone procesos, máquinas, horas y precio');
   const f=IA.f, r=IA.res, d=IA.det;
   const inp=(k,l,ph,t)=>`<div class="field"><label>${l}</label><input ${t?`type="${t}"`:''} value="${esc(f[k]??'')}" placeholder="${ph||''}" oninput="iaSet('${k}',this.value)"></div>`;
-  const det=d&&!d.imagen?`<div style="font-size:12px;color:var(--muted);margin:6px 0">Detectado en el plano: ${d.pulgadas?`<span style="color:#b45309">📏 plano en pulgadas: medidas convertidas a mm (verifícalas) · </span>`:''}${(d.procesos&&d.procesos.length)?`proceso(s) que menciona: <b>${esc(d.procesos.join(', '))}</b> · `:''}${d.cliente?`cliente <b>${esc(d.cliente)}</b> · `:`<span style="color:#b45309">cliente no identificado (elígelo o escríbelo) · </span>`}${(d.servicios&&d.servicios.length)?`servicio(s): <b>${esc(d.servicios.map(x=>x.nombre+(x.dureza?' '+x.dureza:'')).join(', '))}</b> · `:''}${d.material?`material <b>${esc(d.material)}</b> · `:''}${d.dim1?`Ø máx <b>${d.dim1}</b> · `:''}${d.largo?`largo aprox. <b>${d.largo}</b> · `:''}${d.roscas} rosca(s) · ${d.agujeros} Ø adicionales · ${d.secciones} sección(es) · ${d.tolerancias} tolerancia(s). <i>Confirma los datos antes de estimar.</i></div>`:'';
+  const det=d&&!d.imagen?`<div style="font-size:12px;color:var(--muted);margin:6px 0">Detectado en el plano: ${d.pulgadas?`<span style="color:#b45309">📏 plano en pulgadas: medidas convertidas a mm (verifícalas) · </span>`:''}${d.ensamble?`<div style="color:#b91c1c;margin:4px 0">📦 <b>Plano de ensamble</b> con ${d.ensamble.length} partes (${esc(d.ensamble.map(x=>x.cant+'× '+x.desc).join('; '))}). Estima cada pieza con su propio plano; las medidas de abajo no son de una sola pieza.</div>`:''}${d.escaneado?`<div style="color:#b91c1c;margin:4px 0">📷 El PDF es una imagen (sin texto): escribe material y medidas a mano.</div>`:''}${d.valida==='alta'?`<span style="color:#15803d">✔ medidas validadas con la geometría del dibujo · </span>`:(d.valida==='media'?`<span style="color:#b45309">≈ medidas coherentes con el dibujo (revisa) · </span>`:'')}${d.plano?`plano <b>${esc(d.plano)}</b> · `:''}${(d.procesos&&d.procesos.length)?`proceso(s) que menciona: <b>${esc(d.procesos.join(', '))}</b> · `:''}${d.cliente?`cliente <b>${esc(d.cliente)}</b> · `:`<span style="color:#b45309">cliente no identificado (elígelo o escríbelo) · </span>`}${(d.servicios&&d.servicios.length)?`servicio(s): <b>${esc(d.servicios.map(x=>x.nombre+(x.dureza?' '+x.dureza:'')).join(', '))}</b> · `:''}${d.material?`material <b>${esc(d.material)}</b> · `:''}${d.dim1?`Ø máx <b>${d.dim1}</b> · `:''}${d.largo?`largo aprox. <b>${d.largo}</b> · `:''}${d.roscas} rosca(s) · ${d.agujeros} Ø adicionales · ${d.secciones} sección(es) · ${d.tolerancias} tolerancia(s). <i>Confirma los datos antes de estimar.</i></div>`:'';
   let h=banner+`<div class="card" style="padding:14px;margin-top:10px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><label class="btn btn-primary" style="cursor:pointer">📐 Subir plano (PDF)<input type="file" accept="application/pdf,image/*" style="display:none" onchange="iaLeerPlano(this)"></label><span id="ia-prev" style="font-size:12px;color:var(--muted)">${esc(IA.nom||'Ningún plano cargado')}</span></div>${det}${IA.img?`<div style="margin:8px 0"><img src="${IA.img}" onclick="iaVerPlano()" style="max-height:260px;max-width:100%;border:1px solid var(--border);border-radius:8px;cursor:zoom-in;background:#fff"><div style="font-size:11px;color:var(--muted)">Toca el plano para verlo en grande</div></div>`:''}${iaPanelIA()}
     <div class="form-grid">${inp('descripcion','Descripción de la pieza','Ej: arandela separadora, buje, eje…')}<div class="field"><label>Material</label><input list="ia-matl0" value="${esc(f.material||'')}" placeholder="SAE 1045, INOX 304… (lista del catálogo)" oninput="iaSet('material',this.value)" onchange="iaSet('material',this.value)"><datalist id="ia-matl0">${(DB.materiales||[]).map(x=>`<option value="${esc(x.material)}">`).join('')}</datalist></div>${inp('dim1',(f.geometria==='Platina'?'Espesor (mm)':'Ø mayor (mm)'),'','number')}${inp('largo','Largo / espesor (mm)','','number')}<div class="field"><label>Forma de la pieza</label><select onchange="iaSet('geometria',this.value);cotia()"><option value="Cilindro" ${f.geometria!=='Platina'?'selected':''}>Redonda (cilindro / eje / buje)</option><option value="Platina" ${f.geometria==='Platina'?'selected':''}>Rectangular (placa / platina)</option></select></div>${f.geometria==='Platina'?inp('ancho','Ancho (mm)','','number'):''}${inp('unidades','Unidades','1','number')}<div class="field"><label>Cliente</label><input list="ia-cli" value="${esc(f.empresa||'')}" placeholder="Escribe o elige un cliente de la lista" oninput="iaSet('empresa',this.value)" onchange="iaSet('empresa',this.value)" autocomplete="off"><datalist id="ia-cli">${(DB.clientes||[]).map(c=>`<option value="${esc(c.empresa)}">`).join('')}</datalist></div></div>
     <div style="margin-top:10px"><button class="btn btn-primary" onclick="iaEstimar()">🤖 Estimar procesos y precio</button></div></div>`;
