@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261202-0900">
+<meta name="app-build" content="20261202-0915">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -2174,11 +2174,13 @@ async function remRowsOP(op){
     return {id:o.id,item:o.item_num,descripcion:o.descripcion,disp,total:o.unidades,gar:o.es_garantia,bloq,parcial:sale>0};
   });
 }
+function raSolicitar(){ window._RA_SOL=true; remOpPreguntar(); }
 async function solicitarRemisionOP(op){
-  if(_sinRem()){ toast('Las remisiones las solicita logística (Compras → Despachos)','error'); return; }
+  const ra=!!window._RA_SOL; if(op) window._RA_SOL=false;
+  if(_sinRem()&&!ra){ toast('Las remisiones las solicita logística (Compras → Despachos)','error'); return; }
   if(!puedeDesp()&&!soloCal()) return;
   // Logística: elige los ítems y cantidades aquí mismo (sin salir de Calidad); administración solo la genera
-  if(_esLogi()){
+  if(_esLogi()||ra){
     if(!op){ remOpPreguntar(); return; }
     showBusy(); let rows=[]; try{ rows=await remRowsOP(Number(op)); }catch(e){} finally{ hideBusy(); }
     if(!rows.length){ toast('No se encontró la OP-'+Number(op),'warn'); return; }
@@ -3167,7 +3169,7 @@ async function remamcor(){
   const _ecol={PEDIDA:'#f59e0b',SELECCIONADA:'#2563eb',GENERADA:'#7c3aed'};
   const solH=sol.length?`<div style="padding:0 12px 10px"><div style="font-weight:800;margin-bottom:6px">📥 Solicitudes de remisión de AMCOR (pedidas en Remisiones)</div><div style="overflow-x:auto"><table class="data-tbl" style="width:100%"><thead><tr><th>REM</th><th>Estado</th><th>OP</th><th>Pedida por</th><th>Fecha</th><th></th></tr></thead><tbody>${sol.map(x=>`<tr><td><b>${x.numero?esc(x.numero):'—'}</b></td><td><span style="color:#fff;background:${_ecol[x.estado]||'#64748b'};padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700">${esc(x.estado)}</span></td><td>${esc(x.op||'')}</td><td>${esc(x.pedida_por||'')}</td><td>${esc(_raFechaCorta(x.pedida_fecha))}</td><td style="white-space:nowrap">${edit&&x.op?`<button class="btn btn-sm" style="background:#1a3a6b;color:#fff" onclick="raDesdeSol('${esc(x.op)}','${esc(x.id)}','${esc(x.numero||'')}')">🏭 Crear acta</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>`:'';
   const filas=data.map(r=>`<tr><td><b>${esc(r.numero)}</b></td><td>${esc(_raFechaCorta(r.fecha))}</td><td>${esc((r.tipo||'').slice(0,2))}</td><td>${esc(r.cotizacion||'')}</td><td>${esc(r.proyecto||'')}</td><td>${esc(r.encargado||'')}</td><td>${esc(r.asesor||'')}</td><td style="white-space:nowrap"><button class="btn btn-sm" style="background:#1a3a6b;color:#fff" onclick="raImprimir('${r.id}')">🖨️ PDF</button> ${edit?`<button class="btn btn-ghost btn-sm" onclick="raForm('${r.id}')">✏️</button> <button class="btn btn-ghost btn-sm" onclick="raEliminar('${r.id}')">🗑️</button>`:''}</td></tr>`).join('');
-  setContent(moduleBanner('🏭','Remisiones AMCOR','Acta de entrega + remisión (devoluciones y trabajos sin costo)',edit?`<button class="btn btn-sm" style="background:#fff;color:#1a3a6b;font-weight:800" onclick="_RA.sol=null;raForm('')">＋ Nueva</button>`:'')
+  setContent(moduleBanner('🏭','Remisiones AMCOR','Acta de entrega + remisión (devoluciones y trabajos sin costo)',edit?`<button class="btn btn-sm" style="background:#fff;color:#1a3a6b;font-weight:800" onclick="raSolicitar()">📦 Nueva solicitud</button> <button class="btn btn-sm" style="background:#fff;color:#1a3a6b;font-weight:800" onclick="_RA.sol=null;raForm('')">＋ Nueva acta</button>`:'')
    +`<div style="padding:10px 12px"><input id="ra-q" value="${esc(_RA.q)}" placeholder="🔍 Buscar N°, cotización, proyecto, FMM, asesor…" oninput="_RA.q=this.value;clearTimeout(window._raT);window._raT=setTimeout(remamcor,350)" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:14px"></div>
    ${solH}<div style="padding:0 12px 14px;overflow-x:auto"><table class="data-tbl" style="width:100%"><thead><tr><th>N°</th><th>Fecha</th><th>Tipo</th><th>Cotización</th><th>Proyecto</th><th>Encargado</th><th>Asesor</th><th></th></tr></thead><tbody>${filas||'<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px">Sin remisiones AMCOR. Usa «＋ Nueva».</td></tr>'}</tbody></table></div>`);
   const i=document.getElementById('ra-q'); if(i&&_RA.q){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); }
