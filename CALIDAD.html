@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261202-0915">
+<meta name="app-build" content="20261202-1230">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -1208,11 +1208,13 @@ async function cargarTodo(){
   DB.produccion=prod; DB.reprocesos=reps; DB.certificados=certs; DB.solicitudes=sols; DB.remisiones=rems; DB.servicios=svcs||[]; DB.aprob30=aprob||[];
   // Ítems que aparecen en reprocesos, certificados o solicitudes pero ya no están en la lista activa (despachados): se traen aparte
   const ids=[...new Set([...reps.map(r=>r.id_prod),...certs.map(c=>c.id_prod),...sols.map(s=>s.id_prod)].filter(Boolean))].filter(id=>!prod.some(p=>p.id===id));
-  DB.extra=[];
+  const _extPrev=DB.extra||[]; DB.extra=[];
   for(let i=0;i<ids.length;i+=80){
     const chunk=ids.slice(i,i+80);
     try{ DB.extra=DB.extra.concat(await GET('produccion','select='+PROD_SEL_C+'&id=in.('+chunk.map(x=>'"'+x+'"').join(',')+')')); }catch(e){}
   }
+  // conserva los ítems que el usuario abrió desde Buscar (despachados/fuera de la lista): sin esto se pierden al guardar y nada abre sin sincronizar
+  _extPrev.forEach(x=>{ if(x&&!DB.produccion.some(p=>p.id===x.id)&&!DB.extra.some(e=>e.id===x.id)) DB.extra.push(x); });
   _SYNC.init=true;
 }
 async function recargar(){ await cargarTodo(); updateBadges(); }
@@ -1953,8 +1955,8 @@ function _inspDefecto(o,corto){
   if(o&&o.calidad_por&&ok(o.calidad_por)) return _nomCorto(o.calidad_por);
   return ok(corto)?corto:'';
 }
-function rotuloProd(id,k){
-  const o=opDe(id); if(!o) return; const P=(k!=null&&(window._ROTS||{})[id]&&window._ROTS[id][k])||{}; const mod=P.mod||rotModeloAuto(o.empresa);
+function rotuloProd(id,k,_r){
+  const o=opDe(id); if(!o){ if(!_r){ GET('produccion','select='+PROD_SEL_C+'&id=eq.'+encodeURIComponent(id)).then(a=>{ if(a&&a[0]){ DB.extra=(DB.extra||[]).filter(x=>x.id!==id).concat([a[0]]); rotuloProd(id,k,1); } else toast('Ese ítem ya no existe. Actualiza la lista (↻).','error'); }).catch(()=>toast('No se pudo abrir el rótulo. Actualiza la lista (↻).','error')); } return; } const P=(k!=null&&(window._ROTS||{})[id]&&window._ROTS[id][k])||{}; const mod=P.mod||rotModeloAuto(o.empresa);
   const nm=String((_SESSION&&_SESSION.nombre)||'').trim().split(/\s+/); const rev=nm.length>1?(nm[0][0]+'. '+nm[nm.length-1]).toUpperCase():(nm[0]||'').toUpperCase();
   const cert=(DB.certificados||[]).find(c=>c.id_prod===o.id&&c.numero_pieza); const z=rotSize();
   openModal('🏷 Rótulo del producto — '+opTitulo(o),`<div style="font-size:12px;color:var(--muted);margin-bottom:4px">Vista previa (se actualiza al editar)</div><div id="rp-prev" style="background:#e5e7eb;border-radius:10px;padding:10px;margin-bottom:12px;overflow:hidden"></div><div class="form-grid" oninput="rotuloProdVer()" onchange="rotuloProdVer()">
