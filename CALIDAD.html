@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261201-1300">
+<meta name="app-build" content="20261202-0900">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -621,7 +621,7 @@ input[type=text],input:not([type]),input[type=search],input[type=email],input[ty
 <link rel="manifest" href="app/calidad.webmanifest">
 <link rel="apple-touch-icon" href="app/calidad-180.png">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Calidad"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<style id="sinrem-css">html.sinrem .nav-item[data-m="remisiones"],html.sinrem .nav-item[data-m="remamcor"],html.sinrem .bn-item[data-m="remisiones"],html.sinrem .bn-item[data-m="remamcor"]{display:none!important}</style>
+<style id="sinrem-css">html.sinrem .nav-item[data-m="remisiones"],html.sinrem .bn-item[data-m="remisiones"]{display:none!important}</style>
 <style id="logi-css">html.logi #sidebar .nav-item[data-m]:not([data-m="despacho"]):not([data-m="remisiones"]):not([data-m="remamcor"]){display:none!important}</style>
 </head>
 <body>
@@ -3308,7 +3308,7 @@ function tiPintar(){
 
 function nav(m,keep){
   if(_esLogi()&&!LOGI_VISTAS.includes(m)) m='despacho';
-  if(_sinRem()&&(m==='remisiones'||m==='remamcor')) m='despacho';
+  if(_sinRem()&&m==='remisiones') m='despacho';
   MOD=m; document.getElementById('page-title').textContent=TITLES[m]||m;
   document.querySelectorAll('.nav-item[data-m]').forEach(n=>n.classList.toggle('active',n.dataset.m===m));
   document.querySelectorAll('.bn-item[data-m]').forEach(n=>n.classList.toggle('active',n.dataset.m===m));
