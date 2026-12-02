@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261119-151135">
+<meta name="app-build" content="20261202-082817">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -1748,10 +1748,11 @@ async function prodDiseno(id,ok){
   if(ok&&n&&!confirm(`Tienes ${n} material(es) sin enviar a compras. ¿Marcar el diseño como terminado de todos modos?`)) return;
   if(await rpcAct('prod_set_diseno',{p_id:id,p_ok:ok},ok?'✅ Diseño terminado':'Diseño devuelto')){ if(ok) wedmAvisar({para:'planeacion',id_prod:id,op:p.op,ref:'OP-'+p.op+'-'+p.item_num,texto:'✅ Diseño terminado · OP-'+p.op+' · COT-'+(p.cot_num||'—')+' · ítem '+(p.item_num??'—')+' · '+(p.empresa||'')+(p.disenador?' · por '+p.disenador:'')+'. Listo para planeación.'}); afterAct(id); }
 }
-async function prodMatSolicitar(id,sinConfirmar){
+const _uuid=()=>(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+async function prodMatSolicitar(id,sinConfirmar,ids){
   const p=prodDe(id); if(!okAjena(p)) return;
   if(!sinConfirmar&&!confirm('¿Enviar los materiales pendientes a compras?')) return;
-  if(await rpcAct('prod_mat_solicitar',{p_id:id},'📨 Materiales enviados a compras')) afterAct(id);
+  if(await rpcAct(ids&&ids.length?'prod_mat_solicitar_sel':'prod_mat_solicitar',ids&&ids.length?{p_id:id,p_ids:ids}:{p_id:id},'📨 Materiales enviados a compras')) afterAct(id);
 }
 function imgFromFile(file,maxSide,q){
   return new Promise((res,rej)=>{
@@ -1798,7 +1799,7 @@ async function guardarMatProd(pid,mid){
       if(!matEditable(cur)){ closeModal(); await prodRefreshAll(); toast('Ya está '+String(cur.estado).toLowerCase()+' en compras: no se puede editar','error'); afterAct(pid); return; }
       ant=cur;
     }
-    if(mid) await sb.rpc('diseno_editar_material',{p_id:mid,p_data:row}); else await POST('prod_materiales',{...row,id_prod:pid,estado:'PENDIENTE'});
+    const nid=mid?null:_uuid(); if(mid) await sb.rpc('diseno_editar_material',{p_id:mid,p_data:row}); else await POST('prod_materiales',{...row,id:nid,id_prod:pid,estado:'PENDIENTE'});
     if(ant&&ant.estado!=='PENDIENTE'){
       const chk=(await GET('prod_materiales','select=material,cantidad_kg,cantidad,costo_cotizado,detalle&id=eq.'+encodeURIComponent(mid)))[0];
       if(!chk||chk.material!==row.material||Number(chk.cantidad_kg||0)!==Number(row.cantidad_kg||0)||Number(chk.cantidad||0)!==Number(row.cantidad||0)||Number(chk.costo_cotizado||0)!==Number(row.costo_cotizado||0)||(chk.detalle||null)!==(row.detalle||null)){ toast('❌ No se guardó el cambio (sin permiso sobre un pedido ya enviado)','error'); return; }
@@ -1810,7 +1811,7 @@ async function guardarMatProd(pid,mid){
       if(dif.length&&p0) wedmAvisar({para:'compras',id_prod:pid,op:p0.op,ref:'OP-'+p0.op+'-'+p0.item_num,texto:'✏️ Diseño EDITÓ un pedido '+ant.estado+' · OP-'+p0.op+' · ítem '+(p0.item_num??'—')+' · '+(p0.empresa||'')+' · '+row.material+' · '+dif.join(' · ')+(typeof ME!=='undefined'&&ME&&ME.nombre?' · por '+ME.nombre:'')});
     }
     await prodRefreshAll(); closeModal(); toast('✅ Material guardado'+(ant&&ant.estado!=='PENDIENTE'?' · compras avisada':'')); afterAct(pid);
-    if(!mid&&confirm('Material guardado en la OP.\n\n¿Enviarlo YA a compras?\n(Si no lo envías, compras NO lo ve)')) await prodMatSolicitar(pid,true);
+    if(!mid&&confirm('Material guardado en la OP.\n\n¿Enviarlo YA a compras?\n(Si no lo envías, compras NO lo ve)')) await prodMatSolicitar(pid,true,[nid]);
   }catch(e){ toast('❌ '+errMsg(e),'error'); }
 }
 async function delMatProd(mid,pid){
@@ -2197,15 +2198,16 @@ async function _pmConfirmar(){
   const conObs=t=>obs?`${t}${t?' · ':''}Obs: ${obs}`:t;
   try{
     for(const x of quitar) await DELETE('prod_materiales',x.id);
+    const ids=[];
     for(const it of sel){
       const svc=it.tipo==='svc'||it.tipo==='fusion_svc';
       const nombre=it.tipo==='fusion'?'ESPECIAL':it.tipo==='fusion_svc'?SVC_PFX+'VARIOS':svc?SVC_PFX+it.nombre:it.nombre;
       const base=it.tipo==='fusion'||it.tipo==='fusion_svc'?(it.fusedDesc||''):(it.detalle||_pmTexto(it));
       const row={material:nombre,detalle:(it.tipo==='fusion'||it.tipo==='fusion_svc')?base:conObs(base)||null,cantidad_kg:(svc||it.unidad==='und')?0:(Number(it.cant)||0),cantidad:(!svc&&it.unidad==='und')?(Number(it.cant)||0):null,unidad:(!svc&&it.unidad==='und')?'und':null,costo_cotizado:Number(it.precio)||0};
-      if(it.id&&!_PM.fused) await PATCH('prod_materiales',it.id,row); else await POST('prod_materiales',{...row,id_prod:_PM.pid,estado:'PENDIENTE'});
+      if(it.id&&!_PM.fused){ await PATCH('prod_materiales',it.id,row); ids.push(it.id); } else { const nid=_uuid(); await POST('prod_materiales',{...row,id:nid,id_prod:_PM.pid,estado:'PENDIENTE'}); ids.push(nid); }
     }
     await prodRefreshAll();
-    const r=await rpcAct('prod_mat_solicitar',{p_id:_PM.pid},'📨 Pedido enviado a compras');
+    const r=await rpcAct('prod_mat_solicitar_sel',{p_id:_PM.pid,p_ids:ids},'📨 Pedido enviado a compras');
     if(!r){ if(btn){ btn.disabled=false; btn.textContent='🧱 Confirmar y enviar a compras'; } return; }
     closeModal(); afterAct(_PM.pid);
   }catch(e){
