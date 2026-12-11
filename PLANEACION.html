@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261211-1526">
+<meta name="app-build" content="20261211-1647">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -1391,13 +1391,14 @@ function ops(){
     if(_opsF.q){ const q=_norm(_opsF.q); if(!_norm([o.op,o.empresa,o.descripcion].join(' ')).includes(q)) return false; }
     return true;
   });
+  window._opsData=data; window._opsTab=tab;
   const tabs=`<div class="chips" style="margin:0 0 10px">${[['proy','PROYECTOS',proy.length],['proc','EN PROCESO',proc.length],['dash','DASHBOARD',proc.length],['arch','⏸ PAUSA / CANCELADAS',arch.length]].map(([k,l,n])=>`<button class="chip ${tab===k?'on':''}" onclick="opsSet('tab','${k}')">${l} <b>(${n})</b></button>`).join('')}<button class="chip" style="font-weight:800" onclick="nav('control')">★ TODAS${DB.todas?' <b>('+DB.todas.length+')</b>':''}</button></div>`;
   const banner=moduleBanner('🗂️','Control Producción',tab==='arch'?`${data.length} ítems en pausa o cancelados · no cuentan como activos`:`${data.length} ítems · ordenados por score (0–10)`,'');
   const vctl=tab==='dash'?'':`<div class="chips" data-tbctl="1">${[['tabla','⊞ Tabla'],['grupos','☰ Por OP']].map(([k,l])=>`<button class="chip ${_opsF.vista===k?'on':''}" onclick="opsSet('vista','${k}')">${l}</button>`).join('')}</div>`;
   const fb=`<div class="filter-bar"><div class="filter-bar-top"><div class="filter-search-wrap"><input type="text" data-fkey="ops-q" placeholder="🔍 Buscar OP, cliente, descripción…" value="${esc(_opsF.q)}" oninput="opsSet('q',this.value)"></div><span class="filter-count">${data.length}/${all.length}</span></div>
     <div class="filter-bar-selects open">${(tab==='proy'||tab==='arch')?`<select onchange="opsSet('estado',this.value)"><option value="">Estado</option>${estados.map(e=>`<option ${_opsF.estado===e?'selected':''}>${esc(e)}</option>`).join('')}</select>`:''}
     <select onchange="opsSet('maquina',this.value)"><option value="">Máquina</option>${maquinas.map(m=>`<option ${_opsF.maquina===m?'selected':''}>${esc(m)}</option>`).join('')}</select>
-    ${opsOrdCtl()}${(_opsF.estado||_opsF.maquina||_opsF.q)?`<button class="btn btn-ghost btn-sm" onclick="_opsF.estado='';_opsF.maquina='';_opsF.q='';ops()">✕ Limpiar</button>`:''}</div></div>`;
+    ${opsOrdCtl()}<button class="btn btn-sm" style="background:#16a34a;color:#fff;font-weight:700" onclick="opsExcel()">📥 Excel</button><button class="btn btn-sm" style="background:#0f2443;color:#fff;font-weight:700" onclick="opsImprimir()">🖨️ Imprimir</button>${(_opsF.estado||_opsF.maquina||_opsF.q)?`<button class="btn btn-ghost btn-sm" onclick="_opsF.estado='';_opsF.maquina='';_opsF.q='';ops()">✕ Limpiar</button>`:''}</div></div>`;
   if(!data.length){ setContent(banner+vctl+tabs+fb+empty(tab==='arch'?'No hay OP en pausa ni canceladas':'Sin resultados con estos filtros',tab==='arch'?'✅':undefined)); return; }
   let body;
   if(tab==='dash'){ data=data.sort(opsCmp(opsOrdOf())); body=opsDash(pgSlice('ops',data))+pgMore('ops',data); }
@@ -5865,6 +5866,115 @@ function poTop(idx){ var t=_PO.cur[idx]; if(!t) return; var p=_PO.map[t.key]; if
     var n=0,mal=[]; for(var i=0;i<files.length;i++){ var ok=await subir(files[i],z.c); if(ok) n++; else mal.push(files[i].name||'archivo'); await esperar(250); }
     if(mal.length) say('No se aceptó aquí: '+mal.join(', ')+' (no se pudo subir aquí; suéltalo sobre el recuadro donde está el botón «Subir plano»)','error');
   });
+})();
+</script>
+<!-- OPS-EXCEL: Control Producción → descargar Excel (con fórmulas y resumen) e imprimir la priorización -->
+<script id="ops-excel">
+(function(){
+  var LIB='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+  function cargar(){ return new Promise(function(ok,ko){ if(window.ExcelJS) return ok(); var s=document.createElement('script'); s.src=LIB; s.onload=ok; s.onerror=function(){ ko(new Error('No cargó la librería de Excel; revisa la conexión')); }; document.head.appendChild(s); }); }
+  function fecha(o){ var f=String(o.fecha_entrega_prod||o.fecha_pactada||''); var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(f); return m?new Date(Date.UTC(+m[1],+m[2]-1,+m[3])):null; }
+  function nivelDe(t){ return t>=SCORE_NIVELES.critico?'Crítico':t>=SCORE_NIVELES.alto?'Alto':t>=SCORE_NIVELES.medio?'Medio':'Bajo'; }
+  function rows(){ var d=(window._opsData||[]).slice().sort(porUrgencia);
+    return d.map(function(o){ var s=scoreOP(o).total||0, de=diasEntrega(o); var r=[]; try{ r=rutaDe(o)||[]; }catch(e){}
+      return {s:Math.round(s*10)/10, nv:nivelDe(s), tipo:String(o.tipo||'—').toUpperCase(), op:Number(o.op)||o.op, it:o.item_num==null?'':o.item_num, cant:Number(o.unidades)||0,
+        cli:o.empresa||'—', desc:o.descripcion||'', ent:fecha(o), dias:de==null?'':de, av:pctOp(o)/100, maq:procActual(o)||'—', ruta:r.join(' → '), est:o.estado||'' }; }); }
+  function hoy(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  var NAVY='FF0F2443';
+  function cab(row){ row.eachCell(function(c){ c.font={bold:true,color:{argb:'FFFFFFFF'}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:NAVY}}; c.alignment={vertical:'middle',horizontal:'center',wrapText:true}; }); }
+  window.opsExcel=async function(){
+    var R=rows(); if(!R.length){ toast('No hay ítems para exportar con estos filtros','error'); return; }
+    try{ toast('Preparando Excel…'); await cargar(); }catch(e){ toast(e.message,'error'); return; }
+    var wb=new ExcelJS.Workbook(); wb.creator='Grupo WEDM'; wb.created=new Date(); wb.calcProperties={fullCalcOnLoad:true};
+    var n=R.length, F=6, L=F+n-1, MAXR=3000, P="'Priorización'!";
+    var rg=function(c){ return P+'$'+c+'$'+F+':$'+c+'$'+MAXR; };
+    /* ── Parámetros ── */
+    var ws=wb.addWorksheet('Priorización',{properties:{tabColor:{argb:'FF2563EB'}},views:[{state:'frozen',ySplit:5,xSplit:0}]});
+    var wr=wb.addWorksheet('Resumen',{properties:{tabColor:{argb:'FF16A34A'}}});
+    var wp=wb.addWorksheet('Parámetros',{properties:{tabColor:{argb:'FF94A3B8'}}});
+    wp.addRow(['Nivel de prioridad','Score desde']); cab(wp.getRow(1));
+    wp.addRow(['Crítico',SCORE_NIVELES.critico]); wp.addRow(['Alto',SCORE_NIVELES.alto]); wp.addRow(['Medio',SCORE_NIVELES.medio]);
+    wp.addRow([]); wp.addRow(['Cambia estos valores y la columna «Nivel» de la hoja Priorización se recalcula sola.']); wp.getColumn(1).width=22; wp.getColumn(2).width=14;
+    wp.getCell('B2').font={color:{argb:'FF0000FF'},bold:true}; wp.getCell('B3').font={color:{argb:'FF0000FF'},bold:true}; wp.getCell('B4').font={color:{argb:'FF0000FF'},bold:true};
+    /* ── Priorización ── */
+    var tabNom={dash:'Dashboard (por score)',proc:'En proceso',proy:'Proyectos',arch:'Pausa / canceladas'}[window._opsTab]||'Control Producción';
+    ws.mergeCells('A1:O1'); ws.getCell('A1').value='GRUPO WEDM · Priorización de ítems — '+tabNom; ws.getCell('A1').font={bold:true,size:16,color:{argb:NAVY}};
+    ws.mergeCells('A2:O2'); ws.getCell('A2').value='Generado el '+hoy()+' · '+n+' ítems · ordenados por urgencia (score)'; ws.getCell('A2').font={color:{argb:'FF64748B'}};
+    ws.mergeCells('A3:O3'); ws.getCell('A3').value='Los encabezados tienen filtro. «Días disp.» se recalcula con la fecha de hoy. Para una tabla dinámica: clic en la tabla → Insertar → Tabla dinámica.'; ws.getCell('A3').font={italic:true,size:9,color:{argb:'FF64748B'}};
+    var H=['Puesto','Score','Nivel','Tipo','OP','Ítem','Cant','Cliente','Descripción','Entrega producción','Días disp.','% Avance','Máquina actual','Ruta','Estado'];
+    ws.addTable({name:'tblPrior',ref:'A5',headerRow:true,totalsRow:false,style:{theme:'TableStyleMedium2',showRowStripes:true},
+      columns:H.map(function(h){ return {name:h,filterButton:true}; }),
+      rows:R.map(function(r){ return [0,r.s,r.nv,r.tipo,r.op,r.it,r.cant,r.cli,r.desc,r.ent,r.dias,r.av,r.maq,r.ruta,r.est]; })});
+    var rank=function(i){ var c=0; for(var k=0;k<R.length;k++) if(R[k].s>R[i].s) c++; return c+1; };
+    R.forEach(function(r,i){ var x=F+i;
+      ws.getCell('A'+x).value={formula:'RANK(B'+x+',$B$'+F+':$B$'+L+')',result:rank(i)};
+      ws.getCell('C'+x).value={formula:'IF(B'+x+'>=Parámetros!$B$2,"Crítico",IF(B'+x+'>=Parámetros!$B$3,"Alto",IF(B'+x+'>=Parámetros!$B$4,"Medio","Bajo")))',result:r.nv};
+      ws.getCell('K'+x).value={formula:'IF(J'+x+'="","",J'+x+'-TODAY())',result:r.dias===''?'':r.dias};
+      ws.getCell('J'+x).numFmt='dd/mm/yyyy'; ws.getCell('B'+x).numFmt='0.0'; ws.getCell('L'+x).numFmt='0%'; ws.getCell('K'+x).numFmt='0';
+      ['A','B','C','D','E','F','G','J','K','L'].forEach(function(c){ ws.getCell(c+x).alignment={horizontal:'center',vertical:'top'}; });
+      ['H','I','M','N','O'].forEach(function(c){ ws.getCell(c+x).alignment={vertical:'top',wrapText:true}; });
+    });
+    var anchos=[8,8,10,8,8,7,7,26,46,13,10,10,26,40,14]; anchos.forEach(function(w,i){ ws.getColumn(i+1).width=w; });
+    ws.getRow(5).height=30; cab(ws.getRow(5));
+    ws.addConditionalFormatting({ref:'B'+F+':B'+L,rules:[
+      {type:'cellIs',operator:'greaterThanOrEqual',formulae:[SCORE_NIVELES.critico],style:{font:{bold:true,color:{argb:'FF9C0006'}},fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFFC7CE'}}}},
+      {type:'cellIs',operator:'greaterThanOrEqual',formulae:[SCORE_NIVELES.alto],style:{font:{bold:true,color:{argb:'FF9C5700'}},fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFFEB9C'}}}}]});
+    ws.addConditionalFormatting({ref:'K'+F+':K'+L,rules:[{type:'expression',formulae:['AND(ISNUMBER(K'+F+'),K'+F+'<=0)'],style:{font:{bold:true,color:{argb:'FFC00000'}}}}]});
+    ws.addConditionalFormatting({ref:'L'+F+':L'+L,rules:[{type:'dataBar',cfvo:[{type:'num',value:0},{type:'num',value:1}],color:{argb:'FF63BE7B'}}]});
+    ws.pageSetup={paperSize:1,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'5:5',margins:{left:.3,right:.3,top:.5,bottom:.5,header:.2,footer:.2},horizontalCentered:true};
+    ws.headerFooter={oddFooter:'&LGrupo WEDM · Priorización&CPágina &P de &N&R&D'};
+    /* ── Resumen (equivale a tablas dinámicas, con fórmulas vivas) ── */
+    wr.getColumn(1).width=34; for(var c=2;c<=8;c++) wr.getColumn(c).width=14;
+    wr.mergeCells('A1:H1'); wr.getCell('A1').value='Resumen de priorización'; wr.getCell('A1').font={bold:true,size:16,color:{argb:NAVY}};
+    wr.mergeCells('A2:H2'); wr.getCell('A2').value='Todo se calcula con fórmulas sobre la hoja «Priorización»: si filtras o cambias datos, se actualiza.'; wr.getCell('A2').font={italic:true,size:9,color:{argb:'FF64748B'}};
+    var prom=function(a){ return a.length?a.reduce(function(x,y){return x+y;},0)/a.length:0; };
+    var kp=[['Total de ítems','COUNTA('+rg('E')+')',n],['Unidades totales','SUM('+rg('G')+')',R.reduce(function(a,r){return a+r.cant;},0)],
+      ['Ítems críticos','COUNTIF('+rg('C')+',"Crítico")',R.filter(function(r){return r.nv==='Crítico';}).length],
+      ['Ítems vencidos (días ≤ 0)','COUNTIF('+rg('K')+',"<=0")',R.filter(function(r){return r.dias!==''&&r.dias<=0;}).length],
+      ['Score promedio','IFERROR(AVERAGE('+rg('B')+'),0)',prom(R.map(function(r){return r.s;}))],
+      ['Avance promedio','IFERROR(AVERAGE('+rg('L')+'),0)',prom(R.map(function(r){return r.av;}))]];
+    kp.forEach(function(k,i){ var x=4+i; wr.getCell('A'+x).value=k[0]; wr.getCell('A'+x).font={bold:true}; wr.getCell('B'+x).value={formula:k[1],result:k[2]};
+      wr.getCell('B'+x).font={bold:true,size:12,color:{argb:NAVY}}; wr.getCell('B'+x).alignment={horizontal:'center'}; if(i===4) wr.getCell('B'+x).numFmt='0.0'; if(i===5) wr.getCell('B'+x).numFmt='0%'; });
+    var fila=11;
+    function bloque(titulo,etq,colKey,get,items){
+      wr.mergeCells('A'+fila+':H'+fila); wr.getCell('A'+fila).value=titulo; wr.getCell('A'+fila).font={bold:true,size:12,color:{argb:NAVY}}; fila++;
+      var h=wr.getRow(fila); h.values=[etq,'Ítems','% del total','Unidades','Críticos','Vencidos','Score prom.','Avance prom.']; cab(h); var ini=fila+1; fila++;
+      items.forEach(function(it){ var x=fila, sub=R.filter(function(r){ return get(r)===it; }), A='$A'+x, K=rg(colKey);
+        wr.getCell('A'+x).value=it;
+        wr.getCell('B'+x).value={formula:'COUNTIF('+K+','+A+')',result:sub.length};
+        wr.getCell('C'+x).value={formula:'IFERROR(B'+x+'/$B$4,0)',result:sub.length/n}; wr.getCell('C'+x).numFmt='0%';
+        wr.getCell('D'+x).value={formula:'SUMIF('+K+','+A+','+rg('G')+')',result:sub.reduce(function(a,r){return a+r.cant;},0)};
+        wr.getCell('E'+x).value={formula:'COUNTIFS('+K+','+A+','+rg('C')+',"Crítico")',result:sub.filter(function(r){return r.nv==='Crítico';}).length};
+        wr.getCell('F'+x).value={formula:'COUNTIFS('+K+','+A+','+rg('K')+',"<=0")',result:sub.filter(function(r){return r.dias!==''&&r.dias<=0;}).length};
+        wr.getCell('G'+x).value={formula:'IFERROR(AVERAGEIFS('+rg('B')+','+K+','+A+'),0)',result:prom(sub.map(function(r){return r.s;}))}; wr.getCell('G'+x).numFmt='0.0';
+        wr.getCell('H'+x).value={formula:'IFERROR(AVERAGEIFS('+rg('L')+','+K+','+A+'),0)',result:prom(sub.map(function(r){return r.av;}))}; wr.getCell('H'+x).numFmt='0%';
+        for(var c=2;c<=8;c++) wr.getCell(x,c).alignment={horizontal:'center'};
+        fila++; });
+      wr.getCell('A'+fila).value='Total'; wr.getCell('A'+fila).font={bold:true};
+      ['B','D','E','F'].forEach(function(c){ wr.getCell(c+fila).value={formula:'SUM('+c+ini+':'+c+(fila-1)+')'}; wr.getCell(c+fila).font={bold:true}; wr.getCell(c+fila).alignment={horizontal:'center'}; });
+      wr.addConditionalFormatting({ref:'B'+ini+':B'+(fila-1),rules:[{type:'dataBar',cfvo:[{type:'min'},{type:'max'}],color:{argb:'FF60A5FA'}}]});
+      fila+=2; }
+    function top(get){ var m={}; R.forEach(function(r){ var k=get(r); m[k]=(m[k]||0)+1; }); return Object.keys(m).sort(function(a,b){ return m[b]-m[a]||(a<b?-1:1); }); }
+    bloque('Por nivel de prioridad','Nivel','C',function(r){return r.nv;},['Crítico','Alto','Medio','Bajo']);
+    bloque('Por cliente','Cliente','H',function(r){return r.cli;},top(function(r){return r.cli;}));
+    bloque('Por máquina actual','Máquina','M',function(r){return r.maq;},top(function(r){return r.maq;}));
+    bloque('Por tipo de trabajo','Tipo','D',function(r){return r.tipo;},top(function(r){return r.tipo;}));
+    wr.pageSetup={paperSize:1,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.2,footer:.2}};
+    wb.views=[{activeTab:0}];
+    try{ var buf=await wb.xlsx.writeBuffer(); var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+      a.download='Priorizacion_Produccion_'+hoy()+'.xlsx'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },2000); toast('Excel descargado ('+n+' ítems)'); }
+    catch(e){ toast('No pude generar el Excel: '+e.message,'error'); }
+  };
+  window.opsImprimir=function(){
+    var R=rows(); if(!R.length){ toast('No hay ítems para imprimir con estos filtros','error'); return; }
+    var e=function(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); };
+    var col={'Crítico':'#fecaca','Alto':'#fde68a','Medio':'#bfdbfe','Bajo':'#f1f5f9'};
+    var fd=function(d){ return d?String(d.getUTCDate()).padStart(2,'0')+'/'+String(d.getUTCMonth()+1).padStart(2,'0')+'/'+d.getUTCFullYear():'—'; };
+    var tr=R.map(function(r,i){ return '<tr><td>'+(i+1)+'</td><td style="background:'+col[r.nv]+';font-weight:700">'+r.s.toFixed(1)+'</td><td>'+r.tipo+'</td><td><b>'+e(r.op)+'</b>-'+e(r.it)+'</td><td>'+r.cant+'</td><td>'+e(r.cli)+'</td><td class="l">'+e(r.desc)+'</td><td>'+fd(r.ent)+'</td><td'+(r.dias!==''&&r.dias<=0?' style="color:#c00;font-weight:700"':'')+'>'+(r.dias===''?'—':r.dias)+'</td><td>'+Math.round(r.av*100)+'%</td><td>'+e(r.maq)+'</td><td class="l">'+e(r.ruta)+'</td></tr>'; }).join('');
+    var w=window.open('','_blank'); if(!w){ toast('El navegador bloqueó la ventana; permite ventanas emergentes','error'); return; }
+    w.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Priorización de ítems</title><style>@page{size:letter landscape;margin:10mm}body{font:10px Arial,sans-serif;color:#111;margin:0}h1{font-size:15px;margin:0 0 2px;color:#0f2443}p{margin:0 0 8px;color:#555}table{border-collapse:collapse;width:100%}th{background:#0f2443;color:#fff;padding:4px;font-size:9px;border:1px solid #0f2443}td{border:1px solid #cbd5e1;padding:3px 4px;text-align:center;vertical-align:top}td.l{text-align:left}thead{display:table-header-group}tr{page-break-inside:avoid}tr:nth-child(even) td{background-color:#f8fafc}</style></head><body><h1>GRUPO WEDM · Priorización de ítems</h1><p>'+hoy()+' · '+R.length+' ítems · ordenados por urgencia</p><table><thead><tr><th>#</th><th>Score</th><th>Tipo</th><th>OP-Ítem</th><th>Cant</th><th>Cliente</th><th>Descripción</th><th>Entrega</th><th>Días</th><th>Avance</th><th>Máquina actual</th><th>Ruta</th></tr></thead><tbody>'+tr+'</tbody></table><script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
+    w.document.close();
+  };
 })();
 </script>
 </body>
