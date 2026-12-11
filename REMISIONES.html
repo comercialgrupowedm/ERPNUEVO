@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261121-110946">
+<meta name="app-build" content="20261211-1518">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -2964,15 +2964,14 @@ window.chatHecho=async function(id){
 };
 function readImg(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1600/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.8));};im.onerror=()=>rej(new Error('Imagen inválida'));im.src=fr.result;};fr.onerror=()=>rej(new Error('No se pudo leer'));fr.readAsDataURL(file);});}
 window.chatPlano=function(mid,idp){
-  const i=document.createElement('input'); i.type='file'; i.accept='image/*,application/pdf'; i.style.display='none';
+  const i=document.createElement('input'); i.type='file'; i.accept=''; i.style.display='none';
   i.onchange=async()=>{const f=i.files&&i.files[0]; i.remove(); if(!f) return;
     try{
       let data,mime;
       if(/^image\//.test(f.type)){data=await readImg(f);mime='image/jpeg';}
-      else if(f.type==='application/pdf'){ if(f.size>3.5*1048576) throw new Error('El PDF pesa más de 3.5 MB'); data=await new Promise((a,b)=>{const r=new FileReader();r.onload=()=>a(r.result);r.onerror=b;r.readAsDataURL(f);}); mime=f.type; }
-      else throw new Error('Solo imágenes o PDF');
+      else{ if(f.size>25*1048576) throw new Error('El archivo pesa más de 25 MB'); data=await new Promise((a,b)=>{const r=new FileReader();r.onload=()=>a(r.result);r.onerror=b;r.readAsDataURL(f);}); mime=f.type||'application/octet-stream'; var sz=f.size; if(f.size>3.5*1048576){ const dr=await aDrive({nombre:f.name||'plano',mime,size:f.size,data}); if(!dr) throw new Error('Drive no respondió y el archivo pesa más de 3.5 MB'); data='https://drive.google.com/file/d/'+dr+'/view'; } }
       const h={...sb.h,'Prefer':'return=minimal','Content-Type':'application/json'};
-      const r=await fetch(SB_URL+'/rest/v1/prod_archivos',{method:'POST',headers:h,body:JSON.stringify({tipo:'plano',nombre:f.name||'plano',mime,size:Math.round(data.length*.75),data,created_by:me(),id_prod:idp})});
+      const r=await fetch(SB_URL+'/rest/v1/prod_archivos',{method:'POST',headers:h,body:JSON.stringify({tipo:'plano',nombre:f.name||'plano',mime,size:(typeof sz==='number'?sz:Math.round(data.length*.75)),data,created_by:me(),id_prod:idp})});
       if(!r.ok){ if(sb._fail) await sb._fail(r,'subir archivos'); throw new Error('No se pudo subir ('+r.status+')'); }
       await rpc('chat_resolver',{p_id:mid,p_nota:'Plano cargado: '+(f.name||'plano')}); T('✅ Plano cargado y solicitud atendida'); await cargarMsgs(); poll();
     }catch(e){T('❌ '+(e.message||e),'error');}
