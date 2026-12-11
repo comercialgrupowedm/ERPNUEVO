@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261211-1518">
+<meta name="app-build" content="20261211-1526">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -6179,7 +6179,7 @@ async function ncReportarGuardar(){
 <script id="wdrop-js">
 (function(){
   if(window.__wdDrop) return; window.__wdDrop=1;
-  var KIND={itPlanoAdd:'plano',itemSubirPlano:'plano',prodSubirPlano:'plano',pmSubirPlano:'plano',planoSubir:'plano',pmSubirDwg:'dwg',ocPick:'oc',ocuPick:'oc',qaScanSubir:'scan'};
+  var KIND={itPlanoAdd:'plano',itemSubirPlano:'plano',prodSubirPlano:'plano',pmSubirPlano:'plano',planoSubir:'plano',pmSubirDwg:'dwg',ocPick:'oc',ocuPick:'oc',qaScanSubir:'scan',chatPlano:'plano',chatAdj:'adj'};
   var RX=/^\s*([A-Za-z_]\w*)\s*\(/, EXT_DWG=/\.(dwg|dxf|step|stp|igs|iges|zip)$/i;
   function say(m,t){ try{ if(typeof toast==='function') toast(m,t||'ok'); else alert(m); }catch(e){} }
   function accOk(acc,f){ if(!acc) return true; var n=String(f.name||'').toLowerCase(), ty=String(f.type||'').toLowerCase();
@@ -6207,7 +6207,7 @@ async function ncReportarGuardar(){
   document.addEventListener('dragleave',function(e){ if(!e.relatedTarget) clear(); });
   function esperar(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
   async function subir(f,c){
-    var kinds=EXT_DWG.test(f.name||'')?['dwg']:['plano','scan','oc','dwg'];
+    var kinds=EXT_DWG.test(f.name||'')?['dwg','plano','scan','oc','adj']:['plano','scan','oc','dwg','adj'];
     for(var i=0;i<kinds.length;i++){ var ks=c.filter(function(x){ return x.k===kinds[i]; }); if(!ks.length) continue;
       var D={file:f,done:false}; window.__WD_DROP=D;
       try{ ks[0].b.click(); }catch(e){}
@@ -6221,7 +6221,7 @@ async function ncReportarGuardar(){
     if(!z){ say('Suelta el archivo sobre el detalle donde está el botón «Subir plano»','error'); return; }
     if(ambig(z.c)){ say('Hay varios lugares para subir aquí: suéltalo directamente sobre el recuadro del plano del ítem','error'); return; }
     var n=0,mal=[]; for(var i=0;i<files.length;i++){ var ok=await subir(files[i],z.c); if(ok) n++; else mal.push(files[i].name||'archivo'); await esperar(250); }
-    if(mal.length) say('No se aceptó aquí: '+mal.join(', ')+' (tipo de archivo no permitido en este lugar)','error');
+    if(mal.length) say('No se aceptó aquí: '+mal.join(', ')+' (no se pudo subir aquí; suéltalo sobre el recuadro donde está el botón «Subir plano»)','error');
   });
 })();
 </script>
