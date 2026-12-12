@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261211-1526">
+<meta name="app-build" content="20261212-1109">
 <script>try{if(window.self!==window.top)document.documentElement.classList.add('embed')}catch(e){document.documentElement.classList.add('embed')}</script>
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
@@ -3456,6 +3456,27 @@ function cotizaciones(){
 }
 
 const COT_STEPS=[{label:'En Espera',key:'EN ESPERA'},{label:'Aprobada',key:'APROBADA'},{label:'En Proceso',key:'EN PROCESO'},{label:'Terminado',key:'TERMINADO'},{label:'Facturada',key:'FACTURADA'}];
+// Resumen de costos de la COT agrupado por categoría (suma de todos los ítems; valores antes de IVA)
+function cotCostosHtml(its){
+  if(!its||!its.length) return '';
+  const A=x=>Array.isArray(x)?x:(typeof x==='string'&&x?(()=>{ try{ const j=JSON.parse(x); return Array.isArray(j)?j:[]; }catch(e){ return []; } })():[]);
+  const S=(a,f)=>a.reduce((t,m)=>t+(Number(m&&m[f])||0),0);
+  const R=its.map(it=>{ const mat=S(A(it.mats),'costo'), svc=S(A(it.svcs),'costo')*1.3, prc=S(A(it.prcs),'costo'), dis=Number(it.costo_diseno)||0, fle=(Number(it.costo_flete)||0)*1.3;
+    const det=mat+svc+prc+dis+fle, tot=Number(it.costo_total)>0?Number(it.costo_total):det; return {it,mat,svc,prc,dis,fle,otro:Math.max(0,tot-det),tot,pre:totalItem(it)}; });
+  const T={}; ['mat','svc','prc','dis','fle','otro','tot','pre'].forEach(k=>T[k]=R.reduce((t,r)=>t+r[k],0));
+  if(!(T.tot>0)) return `<div class="dp-section"><h4>🧮 Costos por categoría</h4><div style="font-size:12px;color:var(--muted)">Los ítems de esta cotización no tienen costos cargados.</div></div>`;
+  const CATS=[['🧱 Materiales','mat','#2563eb'],['⚙️ Procesos','prc','#7c3aed'],['🛠 Servicios externos <small>(×1.3)</small>','svc','#d97706'],['🎨 Diseño','dis','#0d9488'],['🚚 Flete <small>(×1.3)</small>','fle','#64748b'],['❓ Sin desglose <small>(ítems sin detalle)</small>','otro','#94a3b8']].filter(c=>T[c[1]]>0.5);
+  const rows=CATS.map(([l,k,col])=>{ const pc=T[k]/T.tot*100; return `<tr><td style="white-space:nowrap">${l}</td><td class="td-num"><b>${fmt(Math.round(T[k]))}</b></td><td class="td-num">${pc.toFixed(1)}%</td><td style="min-width:70px"><div style="height:8px;background:#e2e8f0;border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.min(100,pc).toFixed(1)}%;background:${col}"></div></div></td></tr>`; }).join('');
+  const mg=T.pre-T.tot, mp=T.tot>0?mg/T.tot*100:0;
+  const porItem=`<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;font-size:12px;color:var(--accent)">Ver desglose por ítem</summary><div class="tbl-wrap" style="max-height:none;margin-top:6px"><table class="data-tbl" style="min-width:620px"><thead><tr><th>#</th><th>Material</th><th>Proceso</th><th>Servicio</th><th>Diseño</th><th>Flete</th><th>Costo</th><th>Precio</th></tr></thead><tbody>
+    ${R.map(r=>`<tr onclick="detailItem('${r.it.id}')" style="cursor:pointer"><td class="td-center" style="font-weight:700;color:var(--accent)">${r.it.item??'—'}</td><td class="td-num">${fmt(Math.round(r.mat))}</td><td class="td-num">${fmt(Math.round(r.prc))}</td><td class="td-num">${fmt(Math.round(r.svc))}</td><td class="td-num">${fmt(Math.round(r.dis))}</td><td class="td-num">${fmt(Math.round(r.fle))}</td><td class="td-num"><b>${fmt(Math.round(r.tot))}</b></td><td class="td-num" style="color:var(--gold);font-weight:700">${fmt(Math.round(r.pre))}</td></tr>`).join('')}
+    <tr style="font-weight:800;background:rgba(0,0,0,.04)"><td>Total</td><td class="td-num">${fmt(Math.round(T.mat))}</td><td class="td-num">${fmt(Math.round(T.prc))}</td><td class="td-num">${fmt(Math.round(T.svc))}</td><td class="td-num">${fmt(Math.round(T.dis))}</td><td class="td-num">${fmt(Math.round(T.fle))}</td><td class="td-num">${fmt(Math.round(T.tot))}</td><td class="td-num">${fmt(Math.round(T.pre))}</td></tr></tbody></table></div></details>`;
+  return `<div class="dp-section"><h4>🧮 Costos por categoría <span style="font-size:10px;font-weight:600;color:var(--muted)">· antes de IVA · todos los ítems</span></h4>
+    <div class="tbl-wrap" style="max-height:none"><table class="data-tbl" style="min-width:320px"><thead><tr><th>Categoría</th><th>Costo</th><th>%</th><th></th></tr></thead><tbody>${rows}
+    <tr style="font-weight:800;background:rgba(0,0,0,.04)"><td>Costo total</td><td class="td-num">${fmt(Math.round(T.tot))}</td><td class="td-num">100%</td><td></td></tr></tbody></table></div>
+    ${dr('Precio de venta (sin IVA)',`<strong style="color:var(--gold);font-family:var(--mono)">${fmt(Math.round(T.pre))}</strong>`)}${dr('Utilidad sobre el costo',`<strong style="font-family:var(--mono);color:${mg<0?'var(--danger)':'inherit'}">${fmt(Math.round(mg))} · ${mp.toFixed(1)}%</strong>`)}
+    ${porItem}</div>`;
+}
 function detailCot(id){
   const c=DB.cotizaciones.find(x=>x.id===id); if(!c) return;
   try{chatCtx('','COT-'+c.cotizacion,'COT-'+c.cotizacion+' · '+(c.empresa||''));}catch(e){}
@@ -3522,6 +3543,7 @@ function detailCot(id){
         ${desc>0?dr('Descuento'+(c.descuento_pct?` (${c.descuento_pct}%)`:''),'-'+fmt(desc))+dr('Total con descuento',`<strong style="color:var(--gold);font-family:var(--mono)">${fmt(totalPagar)}</strong>`):''}
         ${dr('Forma de pago',esc(c.forma_de_pago?(/^\d+$/.test(c.forma_de_pago)?c.forma_de_pago+' días':c.forma_de_pago):'—'))}
         ${c.orden_de_compra?dr('Orden de compra',`<strong>${esc(c.orden_de_compra)}</strong>`)+'<div id="cot-oc-files" style="margin-top:6px"></div>':''}</div>
+      ${cotCostosHtml(its)}
       ${c.observaciones_especiales?`<div class="dp-section"><h4>📝 Observaciones</h4><div style="font-size:13px;line-height:1.5;white-space:pre-wrap">${esc(c.observaciones_especiales)}</div></div>`:''}
     </div>
     <div class="dp-tabpanel" data-panel="items"><div class="dp-section">${itemsHtml}</div></div>
