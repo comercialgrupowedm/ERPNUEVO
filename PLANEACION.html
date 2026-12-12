@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261211-1701">
+<meta name="app-build" content="20261212-0934">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -5975,6 +5975,140 @@ function poTop(idx){ var t=_PO.cur[idx]; if(!t) return; var p=_PO.map[t.key]; if
     w.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Priorización de ítems</title><style>@page{size:letter landscape;margin:10mm}body{font:10px Arial,sans-serif;color:#111;margin:0}h1{font-size:15px;margin:0 0 2px;color:#0f2443}p{margin:0 0 8px;color:#555}table{border-collapse:collapse;width:100%}th{background:#0f2443;color:#fff;padding:4px;font-size:9px;border:1px solid #0f2443}td{border:1px solid #cbd5e1;padding:3px 4px;text-align:center;vertical-align:top}td.l{text-align:left}thead{display:table-header-group}tr{page-break-inside:avoid}tr:nth-child(even) td{background-color:#f8fafc}</style></head><body><h1>GRUPO WEDM · Priorización de ítems</h1><p>'+hoy()+' · '+R.length+' ítems · ordenados por urgencia</p><table><thead><tr><th>#</th><th>Score</th><th>Tipo</th><th>OP-Ítem</th><th>Cant</th><th>Cliente</th><th>Descripción</th><th>Entrega</th><th>Días</th><th>Avance</th><th>Máquina actual</th><th>Ruta</th></tr></thead><tbody>'+tr+'</tbody></table><script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
     w.document.close();
   };
+})();
+</script>
+<!-- HERRAMIENTAS: pedir herramientas de corte (Compras, Diseño, Planeación) y gestionar entrega/devolución (Compras) -->
+<script id="herr-js">
+(function(){
+  if(window.__herr) return; window.__herr=1;
+  var $=function(i){ return document.getElementById(i); };
+  var E=function(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  var T=function(m,t){ try{ toast(m,t||'ok'); }catch(e){ alert(m); } };
+  var ER=function(e){ try{ return typeof errMsg==='function'?errMsg(e):((e&&e.message)||String(e)); }catch(x){ return 'Error'; } };
+  var R=function(fn,p){ return sb.rpc(fn,p||{}); };
+  var TIPOS=[['Broca','broca'],['Escariador punta plana','escari plana'],['Escariador punta redonda','escari redonda'],['Fresa','fresa'],['Inserto','inserto'],['Machuelo','machuelo'],['Otra (buscar por nombre)','']];
+  var S={tab:'pedir',tipo:0,txt:'',res:[],cart:[],ops:null,mis:[],tm:null};
+  var ESTC={PEDIDA:['#f59e0b','Pedida'],SIN_STOCK:['#dc2626','Sin stock'],ENTREGADA:['#16a34a','Entregada'],DEVUELTA:['#64748b','Devuelta'],CANCELADA:['#94a3b8','Cancelada']};
+  var badge=function(e){ var c=ESTC[e]||['#64748b',e]; return '<span style="background:'+c[0]+';color:#fff;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap">'+c[1]+'</span>'; };
+  var fecha=function(s){ try{ return new Date(s).toLocaleString('es-CO',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } };
+  var busy=function(on){ try{ on?showBusy():hideBusy(); }catch(e){} };
+  var puedeGest=function(){ try{ return puede('compras','almacen','mantenimiento'); }catch(e){ return false; } };
+
+  /* ── OPs para el menú desplegable ── */
+  async function cargarOps(){
+    if(S.ops) return S.ops; var rows=[];
+    try{ rows=(window.DB&&Array.isArray(DB.produccion)&&DB.produccion.length)?DB.produccion:await sb.get('produccion','select=op,empresa,estado&order=op.desc&limit=800'); }catch(e){}
+    var m={}; rows.forEach(function(p){ if(p.op==null) return; if(/TERMIN|CANCEL|DESPACH/.test(String(p.estado||'').toUpperCase())) return; if(!(p.op in m)) m[p.op]=p.empresa||''; });
+    S.ops=Object.keys(m).sort(function(a,b){ return b-a; }).map(function(k){ return {op:k,emp:m[k]}; }); return S.ops; }
+
+  /* ── Pedir ── */
+  window.herrAbrir=async function(tab){
+    S.tab=tab||'pedir'; await cargarOps(); herrPintar(); if(S.tab==='pedir') herrBuscar(true); else herrMis(); };
+  function herrPintar(){
+    var tabs='<div style="display:flex;gap:8px;margin-bottom:10px"><button class="chip '+(S.tab==='pedir'?'on':'')+'" onclick="herrTab(\'pedir\')">＋ Pedir</button><button class="chip '+(S.tab==='mis'?'on':'')+'" onclick="herrTab(\'mis\')">📋 Mis pedidos</button></div>';
+    var body;
+    if(S.tab==='pedir'){
+      body=tabs+'<datalist id="hr-ops">'+(S.ops||[]).map(function(o){ return '<option value="'+E(o.op+' — '+o.emp)+'">'; }).join('')+'</datalist>'
+      +'<div class="form-grid"><div class="field"><label>OP</label><input id="hr-op" list="hr-ops" placeholder="Número o cliente" autocomplete="off" value="'+E(S.opv||'')+'" oninput="S_herrOp(this.value)"></div>'
+      +'<div class="field"><label>Máquina (opcional)</label><input id="hr-maq" placeholder="Ej: Centro de mecanizado" value="'+E(S.maq||'')+'" oninput="S_herrMaq(this.value)"></div>'
+      +'<div class="field"><label>Tipo de herramienta</label><select id="hr-tipo" onchange="herrTipo(this.value)">'+TIPOS.map(function(t,i){ return '<option value="'+i+'" '+(S.tipo===i?'selected':'')+'>'+t[0]+'</option>'; }).join('')+'</select></div>'
+      +'<div class="field"><label>Medida / material (opcional)</label><input id="hr-txt" placeholder="Ej: HSS, Ø8, M6, CCMT…" value="'+E(S.txt)+'" oninput="herrTxt(this.value)" autocomplete="off"></div></div>'
+      +'<div id="hr-res" style="max-height:230px;overflow:auto;border:1px solid var(--border);border-radius:10px;margin:6px 0"></div>'
+      +'<div style="font-weight:700;margin:10px 0 4px">🛒 Tu pedido</div><div id="hr-cart"></div>'
+      +'<div class="field" style="margin-top:8px"><label>Nota (opcional)</label><input id="hr-nota" placeholder="Para qué la necesitas" value="'+E(S.nota||'')+'" oninput="S_herrNota(this.value)"></div>';
+    } else body=tabs+'<div id="hr-mis"><div class="empty"><p>Cargando…</p></div></div>';
+    var foot='<button class="btn btn-ghost" onclick="closeModal()">Cerrar</button>'+(S.tab==='pedir'?'<button class="btn btn-primary" onclick="herrEnviar()">📨 Enviar pedido</button>':'');
+    openModal('🔩 Pedir herramientas',body,foot); if(S.tab==='pedir') herrCart(); }
+  window.S_herrOp=function(v){ S.opv=v; }; window.S_herrMaq=function(v){ S.maq=v; }; window.S_herrNota=function(v){ S.nota=v; };
+  window.herrTab=function(t){ S.tab=t; herrPintar(); if(t==='pedir') herrBuscar(true); else herrMis(); };
+  window.herrTipo=function(i){ S.tipo=Number(i)||0; herrBuscar(true); };
+  window.herrTxt=function(v){ S.txt=v; clearTimeout(S.tm); S.tm=setTimeout(function(){ herrBuscar(true); },350); };
+  window.herrBuscar=async function(){
+    var box=$('hr-res'); if(!box) return; box.innerHTML='<div style="padding:12px;color:var(--muted)">Buscando…</div>';
+    var q=(TIPOS[S.tipo][1]+' '+(S.txt||'')).trim();
+    try{ S.res=await R('herr_catalogo',{p_q:q})||[]; }catch(e){ box.innerHTML='<div style="padding:12px;color:#dc2626">'+E(ER(e))+'</div>'; return; }
+    if(!$('hr-res')) return;
+    $('hr-res').innerHTML=S.res.length?S.res.map(function(r,i){ var s=Number(r.stock)||0;
+      return '<div style="display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border)"><div style="flex:1;min-width:0"><b style="font-size:13px">'+E(r.nombre)+'</b><div style="font-size:11px;color:var(--muted)">'+E(r.codigo||'')+(r.ubicacion?' · '+E(r.ubicacion):'')+'</div></div><span style="font-size:11px;font-weight:700;color:'+(s<=0?'#dc2626':'#16a34a')+'">'+(s<=0?'Sin stock':'Hay '+s)+'</span><button class="btn btn-ghost btn-sm" onclick="herrAdd('+i+')">＋</button></div>'; }).join('')
+      :'<div style="padding:12px;color:var(--muted)">Sin resultados. Prueba con otra medida o elige «Otra».</div>'; };
+  window.herrAdd=function(i){ var r=S.res[i]; if(!r) return; var x=S.cart.find(function(c){ return c.id===r.id; }); if(x) x.cant+=1; else S.cart.push({id:r.id,nombre:r.nombre,cant:1}); herrCart(); };
+  window.herrQuitar=function(i){ S.cart.splice(i,1); herrCart(); };
+  window.herrCant=function(i,v){ var n=Number(v); if(n>0&&S.cart[i]) S.cart[i].cant=n; };
+  function herrCart(){ var b=$('hr-cart'); if(!b) return;
+    b.innerHTML=S.cart.length?S.cart.map(function(c,i){ return '<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><div style="flex:1;font-size:13px">'+E(c.nombre)+'</div><input type="number" min="1" step="1" value="'+c.cant+'" onchange="herrCant('+i+',this.value)" style="width:70px"><button class="btn btn-ghost btn-sm" onclick="herrQuitar('+i+')">✕</button></div>'; }).join('')
+      :'<div style="font-size:12px;color:var(--muted)">Toca ＋ en las herramientas que necesitas.</div>'; }
+  window.herrEnviar=async function(){
+    if(!S.cart.length){ T('Agrega al menos una herramienta','error'); return; }
+    var opv=String(S.opv||'').trim(), op=(opv.match(/\d+/)||[''])[0];
+    if(opv&&!op){ T('Elige la OP de la lista o escribe su número','error'); return; }
+    if(!op&&!String(S.maq||'').trim()&&!String(S.nota||'').trim()){ T('Indica la OP, la máquina o una nota','error'); return; }
+    busy(true);
+    try{ var r=await R('herr_pedir',{p_items:S.cart.map(function(c){ return {corte_id:c.id,cantidad:c.cant}; }),p_op:op||null,p_maquina:S.maq||null,p_nota:S.nota||null});
+      var n=r&&r.n||S.cart.length; S.cart=[]; S.nota=''; closeModal(); T('✅ Pedido enviado ('+n+' herramienta'+(n===1?'':'s')+')'); if(window.MOD==='herramientas') window.herramientas(); }
+    catch(e){ T('❌ '+ER(e),'error'); } finally{ busy(false); } };
+  async function herrMis(){ var b=$('hr-mis'); if(!b) return;
+    try{ S.mis=await R('herr_listar',{p_scope:'mias'})||[]; }catch(e){ b.innerHTML='<div class="empty"><p>'+E(ER(e))+'</p></div>'; return; }
+    if(!$('hr-mis')) return;
+    $('hr-mis').innerHTML=S.mis.length?S.mis.map(function(p){ return '<div style="padding:9px 4px;border-bottom:1px solid var(--border)"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1;font-size:13px">#'+p.numero+' · '+E(p.nombre)+' × '+p.cantidad+'</b>'+badge(p.estado)+'</div><div style="font-size:11px;color:var(--muted)">'+fecha(p.created_at)+(p.op?' · OP '+E(p.op):'')+(p.maquina?' · '+E(p.maquina):'')+'</div>'
+      +((p.estado==='PEDIDA'||p.estado==='SIN_STOCK')?'<button class="btn btn-ghost btn-sm" style="margin-top:4px" onclick="herrCancelar(\''+p.id+'\',1)">Cancelar pedido</button>':'')+'</div>'; }).join(''):'<div class="empty"><p>Aún no has pedido herramientas</p></div>'; }
+  window.herrCancelar=async function(id,mis){ busy(true);
+    try{ await R('herr_cancelar',{p_id:id}); T('Pedido cancelado'); }catch(e){ T('❌ '+ER(e),'error'); } finally{ busy(false); }
+    if(mis) herrMis(); else window.herramientas(); };
+
+  /* ── Sección de Compras: gestionar pedidos ── */
+  var V={t:'pend',q:'',ped:[],comprar:[],cat:[]};
+  window.herramientas=async function(){
+    var banner=moduleBanner('🔩','Herramientas','Pedidos de herramientas de corte · entrega, devolución y qué comprar','','linear-gradient(135deg,#1e3a8a,#0f766e)');
+    var can=puedeGest();
+    try{ if(V.t==='comprar') V.comprar=can?(await R('herr_por_comprar')||[]):[]; else if(V.t==='cat') V.cat=await R('herr_catalogo',{p_q:V.q})||[]; else V.ped=await R('herr_listar',{p_scope:can?'todas':'mias'})||[]; }
+    catch(e){ T('No se pudo cargar: '+ER(e),'error'); }
+    var pend=V.ped.filter(function(p){ return p.estado==='PEDIDA'||p.estado==='SIN_STOCK'; }), ent=V.ped.filter(function(p){ return p.estado==='ENTREGADA'; });
+    var chips='<div class="kstrip" style="margin-top:12px">'+[['pend','⏳ Pendientes',pend.length],['ent','📤 Entregadas',ent.length],['comprar','🛒 Por comprar',V.t==='comprar'?V.comprar.length:null],['hist','🗂 Historial',null],['cat','📚 Catálogo',null]].map(function(c){ return '<button class="chip '+(V.t===c[0]?'on':'')+'" onclick="herrSet(\''+c[0]+'\')">'+c[1]+(c[2]==null?'':' <b>('+c[2]+')</b>')+'</button>'; }).join('')+'</div>';
+    var top='<div style="margin:10px 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" onclick="herrAbrir(\'pedir\')">＋ Nuevo pedido</button></div>';
+    var q=(V.q||'').toLowerCase(), f=function(p){ return !q||[p.nombre,p.codigo,p.solicitante,p.op,p.maquina].join(' ').toLowerCase().indexOf(q)>=0; };
+    var body, th=function(h){ return '<div class="tbl-wrap"><div class="tbl-scroll"><table class="data-tbl"><thead><tr>'+h+'</tr></thead><tbody>'; }, te='</tbody></table></div></div>';
+    var ctx=function(p){ return (p.op?'OP '+E(p.op):'')+(p.maquina?(p.op?' · ':'')+E(p.maquina):'')||'—'; };
+    if(V.t==='pend'){ var L=pend.filter(f); body=L.length?th('<th>#</th><th>Fecha</th><th>Solicita</th><th>Herramienta</th><th>Cant</th><th>OP / máquina</th><th>Stock</th><th>Estado</th><th></th>')+L.map(function(p){ var s=Number(p.stock)||0;
+      return '<tr><td>'+p.numero+'</td><td>'+fecha(p.created_at)+'</td><td>'+E(p.solicitante)+(p.origen==='planta'?' 🏭':'')+'</td><td style="white-space:normal;min-width:180px"><b>'+E(p.nombre)+'</b><div style="font-size:11px;color:var(--muted)">'+E(p.codigo||'')+(p.nota?' · '+E(p.nota):'')+'</div></td><td><b>'+p.cantidad+'</b></td><td>'+ctx(p)+'</td><td><b style="color:'+(s<p.cantidad?'#dc2626':'#16a34a')+'">'+s+'</b></td><td>'+badge(p.estado)+'</td><td style="white-space:nowrap">'+(can?'<button class="btn btn-primary btn-sm" onclick="herrEntForm(\''+p.id+'\')">✅ Entregar</button> '+(p.estado==='PEDIDA'?'<button class="btn btn-ghost btn-sm" onclick="herrSinStock(\''+p.id+'\')">Sin stock</button> ':''):'')+'<button class="btn btn-ghost btn-sm" onclick="herrCancelar(\''+p.id+'\')">✕</button></td></tr>'; }).join('')+te:empty('No hay pedidos pendientes','🔩'); }
+    else if(V.t==='ent'){ var L2=ent.filter(f); body=L2.length?th('<th>#</th><th>Entregada</th><th>Tiene</th><th>Herramienta</th><th>Entregó</th><th>Devuelto</th><th>OP / máquina</th><th></th>')+L2.map(function(p){
+      return '<tr><td>'+p.numero+'</td><td>'+fecha(p.entregado_at)+'</td><td>'+E(p.solicitante)+'</td><td style="white-space:normal;min-width:180px"><b>'+E(p.nombre)+'</b></td><td><b>'+p.entregada+'</b></td><td>'+p.devuelta+'</td><td>'+ctx(p)+'</td><td>'+(can?'<button class="btn btn-ghost btn-sm" onclick="herrDevForm(\''+p.id+'\')">↩ Devolver</button>':'')+'</td></tr>'; }).join('')+te:empty('No hay herramientas en poder de nadie','📤'); }
+    else if(V.t==='hist'){ var L3=V.ped.filter(f); body=L3.length?th('<th>#</th><th>Fecha</th><th>Solicita</th><th>Herramienta</th><th>Cant</th><th>OP / máquina</th><th>Estado</th>')+L3.map(function(p){
+      return '<tr><td>'+p.numero+'</td><td>'+fecha(p.created_at)+'</td><td>'+E(p.solicitante)+'</td><td style="white-space:normal"><b>'+E(p.nombre)+'</b></td><td>'+p.cantidad+'</td><td>'+ctx(p)+'</td><td>'+badge(p.estado)+'</td></tr>'; }).join('')+te:empty('Sin historial','🗂'); }
+    else if(V.t==='comprar'){ var L4=V.comprar.filter(f); body=L4.length?th('<th>Herramienta</th><th>Hay</th><th>Mínimo</th><th>Pedidos sin atender</th><th>Faltan</th><th></th>')+L4.map(function(p){
+      return '<tr><td style="white-space:normal;min-width:200px"><b>'+E(p.nombre)+'</b><div style="font-size:11px;color:var(--muted)">'+E(p.codigo||'')+'</div></td><td><b style="color:#dc2626">'+p.stock+'</b></td><td>'+(p.stock_min==null?'—':p.stock_min)+'</td><td>'+p.pedido+'</td><td><b>'+p.faltan+'</b></td><td>'+(can?'<button class="btn btn-ghost btn-sm" onclick="herrMinForm(\''+p.id+'\',\''+E(p.nombre).replace(/\'/g,'')+'\','+(p.stock_min==null?'null':p.stock_min)+')">Mín.</button>':'')+'</td></tr>'; }).join('')+te:empty('Nada por comprar: ninguna herramienta está bajo su mínimo','✅'); }
+    else { body=V.cat.length?th('<th>Herramienta</th><th>Categoría</th><th>Ubicación</th><th>Hay</th><th>Mínimo</th><th></th>')+V.cat.map(function(p){ var s=Number(p.stock)||0, bajo=p.stock_min!=null&&s<=Number(p.stock_min);
+      return '<tr><td style="white-space:normal;min-width:200px"><b>'+E(p.nombre)+'</b><div style="font-size:11px;color:var(--muted)">'+E(p.codigo||'')+'</div></td><td>'+E(p.categoria||'—')+'</td><td>'+E(p.ubicacion||'—')+'</td><td><b style="color:'+(s<=0||bajo?'#dc2626':'#16a34a')+'">'+s+'</b></td><td>'+(p.stock_min==null?'—':p.stock_min)+'</td><td>'+(can?'<button class="btn btn-ghost btn-sm" onclick="herrMinForm(\''+p.id+'\',\''+E(p.nombre).replace(/\'/g,'')+'\','+(p.stock_min==null?'null':p.stock_min)+')">Mín.</button>':'')+'</td></tr>'; }).join('')+te:empty('Sin resultados','📚'); }
+    var srch='<div class="filter-bar" style="margin:8px 0"><div class="filter-bar-top"><div class="filter-search-wrap" style="flex:1 1 100%"><input type="text" id="hr-q" placeholder="🔍 Buscar herramienta, persona u OP…" value="'+E(V.q)+'" oninput="herrQ(this.value)"></div></div></div>';
+    setContent(banner+chips+top+srch+body); };
+  window.herrSet=function(t){ V.t=t; V.q=''; window.herramientas(); };
+  window.herrQ=function(v){ V.q=v; clearTimeout(S.tq); S.tq=setTimeout(function(){ window.herramientas().then(function(){ var i=$('hr-q'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } }); },350); };
+  function pedido(id){ return V.ped.find(function(p){ return p.id===id; }); }
+  window.herrEntForm=function(id){ var p=pedido(id); if(!p) return;
+    openModal('✅ Entregar herramienta','<div style="font-size:14px;margin-bottom:8px"><b>'+E(p.nombre)+'</b><br>Para <b>'+E(p.solicitante)+'</b>'+(p.op?' · OP '+E(p.op):'')+' · Hay en almacén: <b>'+(Number(p.stock)||0)+'</b></div><div class="field"><label>Cantidad que se entrega</label><input id="hr-ec" type="number" min="1" step="1" value="'+p.cantidad+'"></div>',
+      '<button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="herrEntregar(\''+id+'\')">Entregar</button>'); };
+  window.herrEntregar=async function(id){ var c=Number(($('hr-ec')||{}).value); if(!(c>0)){ T('Cantidad inválida','error'); return; } closeModal(); busy(true);
+    try{ await R('herr_entregar',{p_id:id,p_cant:c}); T('✅ Entregada y descontada del stock'); }catch(e){ T('❌ '+ER(e),'error'); } finally{ busy(false); } window.herramientas(); };
+  window.herrSinStock=async function(id){ busy(true); try{ await R('herr_sin_stock',{p_id:id}); T('Marcada sin stock · aparece en «Por comprar»'); }catch(e){ T('❌ '+ER(e),'error'); } finally{ busy(false); } window.herramientas(); };
+  window.herrDevForm=function(id){ var p=pedido(id); if(!p) return; var pend=p.entregada-p.devuelta;
+    openModal('↩ Devolver herramienta','<div style="font-size:14px;margin-bottom:8px"><b>'+E(p.nombre)+'</b><br>Entregada a <b>'+E(p.solicitante)+'</b> · pendiente por devolver: <b>'+pend+'</b></div><div class="field"><label>Cantidad que devuelve</label><input id="hr-dc" type="number" min="1" max="'+pend+'" step="1" value="'+pend+'"></div>',
+      '<button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="herrDevolver(\''+id+'\')">Devolver al stock</button>'); };
+  window.herrDevolver=async function(id){ var c=Number(($('hr-dc')||{}).value); if(!(c>0)){ T('Cantidad inválida','error'); return; } closeModal(); busy(true);
+    try{ await R('herr_devolver',{p_id:id,p_cant:c}); T('↩ Devuelta al stock'); }catch(e){ T('❌ '+ER(e),'error'); } finally{ busy(false); } window.herramientas(); };
+  window.herrMinForm=function(id,nombre,min){
+    openModal('Stock mínimo','<div style="font-size:14px;margin-bottom:8px"><b>'+nombre+'</b><br><small>Cuando el stock llegue a este número aparece en «Por comprar». Déjalo vacío para no avisar.</small></div><div class="field"><label>Mínimo</label><input id="hr-mn" type="number" min="0" step="1" value="'+(min==null?'':min)+'"></div>',
+      '<button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="herrMinGuardar(\''+id+'\')">Guardar</button>'); };
+  window.herrMinGuardar=async function(id){ var v=($('hr-mn')||{}).value; closeModal(); busy(true);
+    try{ await R('herr_min_guardar',{p_id:id,p_min:v===''?null:Number(v)}); T('✅ Mínimo guardado'); }catch(e){ T('❌ '+ER(e),'error'); } finally{ busy(false); } window.herramientas(); };
+
+  /* ── Entrada en Diseño y Planeación (menú lateral y tarjetas) ── */
+  function inyectar(){
+    if(document.querySelector('.nav-item[data-m="herramientas"]')) return;          /* Compras ya la trae en su menú */
+    var sb_=document.querySelector('#sidebar .nav-scroll')||document.getElementById('sidebar'); if(!sb_||document.querySelector('.nav-item[data-m="herr"]')) return;
+    var d=document.createElement('div'); d.className='nav-item'; d.setAttribute('data-m','herr'); d.setAttribute('onclick',"herrAbrir('pedir');try{closeSidebar()}catch(e){}"); d.innerHTML='<span class="nav-icon">🔩</span>Pedir herramientas';
+    var ref=sb_.querySelector('.nav-item[data-m="pedidos"]'); if(ref&&ref.parentNode) ref.parentNode.insertBefore(d,ref.nextSibling); else sb_.appendChild(d); }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',inyectar); else inyectar();
+  try{ if(typeof MENU_MODS!=='undefined'&&Array.isArray(MENU_MODS)&&!MENU_MODS.some(function(x){ return x[0]==='herr'; })) MENU_MODS.splice(Math.min(3,MENU_MODS.length),0,['herr','🔩','Pedir herramientas']); }catch(e){}
+  var _nav=window.nav; if(typeof _nav==='function') window.nav=function(m){ if(m==='herr'){ window.herrAbrir('pedir'); return; } return _nav.apply(this,arguments); };
 })();
 </script>
 </body>
