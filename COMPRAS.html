@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261212-0934">
+<meta name="app-build" content="20261212-0950">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -5277,8 +5277,8 @@ window.addEventListener('resize',pos);if(window.visualViewport){visualViewport.a
       +'<div class="field"><label>Máquina (opcional)</label><input id="hr-maq" placeholder="Ej: Centro de mecanizado" value="'+E(S.maq||'')+'" oninput="S_herrMaq(this.value)"></div>'
       +'<div class="field"><label>Tipo de herramienta</label><select id="hr-tipo" onchange="herrTipo(this.value)">'+TIPOS.map(function(t,i){ return '<option value="'+i+'" '+(S.tipo===i?'selected':'')+'>'+t[0]+'</option>'; }).join('')+'</select></div>'
       +'<div class="field"><label>Medida / material (opcional)</label><input id="hr-txt" placeholder="Ej: HSS, Ø8, M6, CCMT…" value="'+E(S.txt)+'" oninput="herrTxt(this.value)" autocomplete="off"></div></div>'
-      +'<div id="hr-res" style="max-height:230px;overflow:auto;border:1px solid var(--border);border-radius:10px;margin:6px 0"></div>'
-      +'<div style="font-weight:700;margin:10px 0 4px">🛒 Tu pedido</div><div id="hr-cart"></div>'
+      +'<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:8px 10px;margin:6px 0"><div id="hr-ct" style="font-weight:700;margin-bottom:2px">🛒 Tu pedido</div><div id="hr-cart"></div></div>'
+      +'<div id="hr-res" style="max-height:200px;overflow:auto;border:1px solid var(--border);border-radius:10px;margin:6px 0"></div>'
       +'<div class="field" style="margin-top:8px"><label>Nota (opcional)</label><input id="hr-nota" placeholder="Para qué la necesitas" value="'+E(S.nota||'')+'" oninput="S_herrNota(this.value)"></div>';
     } else body=tabs+'<div id="hr-mis"><div class="empty"><p>Cargando…</p></div></div>';
     var foot='<button class="btn btn-ghost" onclick="closeModal()">Cerrar</button>'+(S.tab==='pedir'?'<button class="btn btn-primary" onclick="herrEnviar()">📨 Enviar pedido</button>':'');
@@ -5295,10 +5295,11 @@ window.addEventListener('resize',pos);if(window.visualViewport){visualViewport.a
     $('hr-res').innerHTML=S.res.length?S.res.map(function(r,i){ var s=Number(r.stock)||0;
       return '<div style="display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border)"><div style="flex:1;min-width:0"><b style="font-size:13px">'+E(r.nombre)+'</b><div style="font-size:11px;color:var(--muted)">'+E(r.codigo||'')+(r.ubicacion?' · '+E(r.ubicacion):'')+'</div></div><span style="font-size:11px;font-weight:700;color:'+(s<=0?'#dc2626':'#16a34a')+'">'+(s<=0?'Sin stock':'Hay '+s)+'</span><button class="btn btn-ghost btn-sm" onclick="herrAdd('+i+')">＋</button></div>'; }).join('')
       :'<div style="padding:12px;color:var(--muted)">Sin resultados. Prueba con otra medida o elige «Otra».</div>'; };
-  window.herrAdd=function(i){ var r=S.res[i]; if(!r) return; var x=S.cart.find(function(c){ return c.id===r.id; }); if(x) x.cant+=1; else S.cart.push({id:r.id,nombre:r.nombre,cant:1}); herrCart(); };
+  window.herrAdd=function(i){ var r=S.res[i]; if(!r) return; var x=S.cart.find(function(c){ return c.id===r.id; }); if(x) x.cant+=1; else{ x={id:r.id,nombre:r.nombre,cant:1}; S.cart.push(x); } herrCart(); T('✔ Agregada: '+r.nombre+' (×'+x.cant+')');
+    try{ var bt=$('hr-res').children[i].querySelector('button'); bt.textContent='✓ '+x.cant; bt.style.background='#dcfce7'; bt.style.borderColor='#16a34a'; }catch(e){} };
   window.herrQuitar=function(i){ S.cart.splice(i,1); herrCart(); };
   window.herrCant=function(i,v){ var n=Number(v); if(n>0&&S.cart[i]) S.cart[i].cant=n; };
-  function herrCart(){ var b=$('hr-cart'); if(!b) return;
+  function herrCart(){ var b=$('hr-cart'); if(!b) return; var ct=$('hr-ct'); if(ct) ct.textContent='🛒 Tu pedido'+(S.cart.length?' ('+S.cart.reduce(function(a,c){ return a+c.cant; },0)+')':'');
     b.innerHTML=S.cart.length?S.cart.map(function(c,i){ return '<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><div style="flex:1;font-size:13px">'+E(c.nombre)+'</div><input type="number" min="1" step="1" value="'+c.cant+'" onchange="herrCant('+i+',this.value)" style="width:70px"><button class="btn btn-ghost btn-sm" onclick="herrQuitar('+i+')">✕</button></div>'; }).join('')
       :'<div style="font-size:12px;color:var(--muted)">Toca ＋ en las herramientas que necesitas.</div>'; }
   window.herrEnviar=async function(){
