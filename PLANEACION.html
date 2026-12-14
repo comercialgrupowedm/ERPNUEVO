@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261212-0954">
+<meta name="app-build" content="20261214-1119">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -1260,7 +1260,8 @@ async function rpcP(fn,params,okMsg){
 // ── Helpers de presentación ──────────────────────────────────────────
 const opDe=id=>(DB.produccion||[]).find(x=>x.id===id)||(DB.todas||[]).find(x=>x.id===id)||(DB._ext||[]).find(x=>x.id===id)||null;
 const ESTADOS_COLOR={'EN PROCESO':'azul','TERMINADO':'verde','PENDIENTE DESPACHO':'urg','CANCELADO':'rojo','PAUSADO':'gris','PENDIENTE DISEÑO':'naranja','PENDIENTE MP':'naranja','PENDIENTE MP Y DISEÑO':'naranja','TRABAJO EXTERNO':'morado'};
-function bEst(e){ return `<span class="badge ${ESTADOS_COLOR[e]||'gris'}">${esc(e||'—')}</span>`; }
+const factBadge=p=>{ const c=Number(p.cant_facturada)||0, u=Number(p.unidades)||0, full=u>0&&c>=u; return `<span class="badge" title="${esc('Facturado'+(p.factura_num?' · factura '+p.factura_num:'')+' · todavía no despachado')}" style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;white-space:nowrap">💲 ${full?'Facturado':'Fact. '+c+'/'+u}</span>`; };
+function bEst(e,o){ return `<span class="badge ${ESTADOS_COLOR[e]||'gris'}">${esc(e||'—')}</span>`+(o&&Number(o.cant_facturada)>0&&!o.despachado?' '+factBadge(o):''); }
 const PRIO_COLOR={'Muy alta':'rojo',Alta:'naranja',Media:'azul',Baja:'gris',Nula:'gris'};
 function bPrio(p){ return p?`<span class="badge ${PRIO_COLOR[p]||'gris'}">${esc(p)}</span>`:''; }
 function pctOp(op){ return Math.max(0,Math.min(100,Math.round(Number(op.avance)||0))); }
@@ -1277,7 +1278,7 @@ function opCard(op){
         <div class="lc-title">${esc(op.empresa||'—')}</div>
         <div class="lc-sub">${esc(String(op.descripcion||'').slice(0,70))}</div>
       </div>
-      <div style="text-align:right;flex-shrink:0">${bEst(op.estado)}<br>${bPrio(op.prioridad)}<br>${scoreBadge(op)}</div>
+      <div style="text-align:right;flex-shrink:0">${bEst(op.estado,op)}<br>${bPrio(op.prioridad)}<br>${scoreBadge(op)}</div>
     </div>
     <div class="lc-meta">${prog(pctOp(op))} <span style="font-size:11px;color:var(--muted)">${pctOp(op)}% · ${esc(procActual(op))}</span></div>
     <div class="lc-meta" style="margin-top:4px"><span style="font-size:11px;color:var(--muted)">📅 ${fmtDate(op.fecha_pactada)} ${d!=null?diasTag(d):''}</span><span style="font-size:11px;color:var(--muted);margin-left:auto">S${op.semana||'—'}</span></div>
@@ -1389,10 +1390,11 @@ function ops(){
     if(_opsF.estado&&o.estado!==_opsF.estado) return false;
     if(_opsF.maquina&&procActual(o)!==_opsF.maquina) return false;
     if(_opsF.q){ const q=_norm(_opsF.q); if(!_norm([o.op,o.empresa,o.descripcion].join(' ')).includes(q)) return false; }
+    if(_opsF.fact&&!(Number(o.cant_facturada)>0&&!o.despachado)) return false;
     return true;
   });
   window._opsData=data; window._opsTab=tab;
-  const tabs=`<div class="chips" style="margin:0 0 10px">${[['proy','PROYECTOS',proy.length],['proc','EN PROCESO',proc.length],['dash','DASHBOARD',proc.length],['arch','⏸ PAUSA / CANCELADAS',arch.length]].map(([k,l,n])=>`<button class="chip ${tab===k?'on':''}" onclick="opsSet('tab','${k}')">${l} <b>(${n})</b></button>`).join('')}<button class="chip" style="font-weight:800" onclick="nav('control')">★ TODAS${DB.todas?' <b>('+DB.todas.length+')</b>':''}</button><button class="btn btn-sm" style="background:#16a34a;color:#fff;font-weight:700" onclick="opsExcel()">📥 Excel</button><button class="btn btn-sm" style="background:#0f2443;color:#fff;font-weight:700" onclick="opsImprimir()">🖨️ Imprimir</button></div>`;
+  const tabs=`<div class="chips" style="margin:0 0 10px">${[['proy','PROYECTOS',proy.length],['proc','EN PROCESO',proc.length],['dash','DASHBOARD',proc.length],['arch','⏸ PAUSA / CANCELADAS',arch.length]].map(([k,l,n])=>`<button class="chip ${tab===k?'on':''}" onclick="opsSet('tab','${k}')">${l} <b>(${n})</b></button>`).join('')}<button class="chip" style="font-weight:800" onclick="nav('control')">★ TODAS${DB.todas?' <b>('+DB.todas.length+')</b>':''}</button><button class="btn btn-sm" style="background:#16a34a;color:#fff;font-weight:700" onclick="opsExcel()">📥 Excel</button><button class="btn btn-sm" style="background:${_opsF.fact?'#f59e0b':'#fef3c7'};color:#92400e;font-weight:700;border:1px solid #f59e0b" onclick="_opsF.fact=!_opsF.fact;nav('control')" title="Piezas facturadas que todavía no se despachan">💲 Facturado sin despachar (${(DB.produccion||[]).filter(o=>Number(o.cant_facturada)>0&&!o.despachado).length})</button><button class="btn btn-sm" style="background:#0f2443;color:#fff;font-weight:700" onclick="opsImprimir()">🖨️ Imprimir</button></div>`;
   const banner=moduleBanner('🗂️','Control Producción',tab==='arch'?`${data.length} ítems en pausa o cancelados · no cuentan como activos`:`${data.length} ítems · ordenados por score (0–10)`,'');
   const vctl=tab==='dash'?'':`<div class="chips" data-tbctl="1">${[['tabla','⊞ Tabla'],['grupos','☰ Por OP']].map(([k,l])=>`<button class="chip ${_opsF.vista===k?'on':''}" onclick="opsSet('vista','${k}')">${l}</button>`).join('')}</div>`;
   const fb=`<div class="filter-bar"><div class="filter-bar-top"><div class="filter-search-wrap"><input type="text" data-fkey="ops-q" placeholder="🔍 Buscar OP, cliente, descripción…" value="${esc(_opsF.q)}" oninput="opsSet('q',this.value)"></div><span class="filter-count">${data.length}/${all.length}</span></div>
@@ -1413,13 +1415,13 @@ function opsGrupos(data){
   const grupos=[...g.entries()].map(([op,its])=>({op,its:its.sort((a,b)=>(a.item_num||0)-(b.item_num||0)),emp:its[0].empresa||'—',v:gval(its)})).sort((a,b)=>(a.v<b.v?-1:a.v>b.v?1:0)*sg||(Number(b.op)-Number(a.op)));
   const row=(k,txt,n,on)=>`<div onclick="${k}" style="display:flex;align-items:center;gap:10px;padding:14px 12px;border-bottom:1px solid var(--border);cursor:pointer"><div style="flex:1;font-size:14px;font-weight:600">${txt}</div><span class="badge gris">${n}</span><span style="color:var(--muted)">${on?'⌄':'›'}</span></div>`;
   return `<div class="tbl-wrap">${grupos.map(x=>{ const on=_opsF.open[x.op];
-    return row(`opsTog('${x.op}')`,`${x.op} - ${esc(x.emp)}`,x.its.length,on)+(on?x.its.map(o=>`<div onclick="detailOP('${o.id}')" style="display:flex;align-items:center;gap:10px;padding:10px 12px 10px 22px;border-bottom:1px solid var(--border);background:var(--bg);cursor:pointer;font-size:13px"><div style="width:40px">${scoreCell(o)}</div><div style="flex:1;min-width:0"><b>ÍTEM ${o.item_num??'—'}</b> · ${esc(o.descripcion||'—')}<div style="font-size:11px;color:var(--muted)">${bEst(o.estado)} · ${diasEntTag(o)}</div></div><div>${avTag(o)}</div></div>`).join(''):''); }).join('')}</div>`;
+    return row(`opsTog('${x.op}')`,`${x.op} - ${esc(x.emp)}`,x.its.length,on)+(on?x.its.map(o=>`<div onclick="detailOP('${o.id}')" style="display:flex;align-items:center;gap:10px;padding:10px 12px 10px 22px;border-bottom:1px solid var(--border);background:var(--bg);cursor:pointer;font-size:13px"><div style="width:40px">${scoreCell(o)}</div><div style="flex:1;min-width:0"><b>ÍTEM ${o.item_num??'—'}</b> · ${esc(o.descripcion||'—')}<div style="font-size:11px;color:var(--muted)">${bEst(o.estado,o)} · ${diasEntTag(o)}</div></div><div>${avTag(o)}</div></div>`).join(''):''); }).join('')}</div>`;
 }
 function opsDash(rows,mode){
   const dash=!mode||mode==='dash', arch=mode==='arch', conEst=mode==='proy'||arch;
   const head=`${dash?'<th>Score ↓</th>':(arch?'':'<th>Score</th>')}${conEst?'<th>Estado</th>':''}<th>Tipo</th><th>OP-Item</th><th>Cant</th><th>Cliente</th><th>Descripción</th><th>Imagen</th><th>Entrega producción</th>${arch?'':'<th>Días disp.</th>'}<th>% Avance</th>${arch?'':'<th>Máquina actual</th><th>Ruta MQ</th>'}<th>${arch?'Recuperar':''}</th>`;
   return `<div class="tbl-wrap"><table class="data-tbl" style="min-width:${arch?1000:1250}px"><thead><tr>${head}</tr></thead><tbody>
-  ${rows.map(o=>`<tr onclick="detailOP('${o.id}')">${arch?'':`<td>${scoreCell(o)}</td>`}${conEst?`<td>${bEst(o.estado)}</td>`:''}<td>${tipoTag(o)}</td><td class="td-num">${o.op} ITEM ${o.item_num??'—'}</td><td>${o.unidades??'—'}</td><td>${esc(o.empresa||'—')}</td><td style="max-width:260px">${esc(o.descripcion||'—')}</td><td style="width:60px;height:44px">${imgTag(o,80,'max-width:56px;max-height:40px;object-fit:contain')}</td><td>${fmtDate(o.fecha_entrega_prod||o.fecha_pactada)}</td>${arch?'':`<td>${diasEntTag(o)}</td>`}<td>${avTag(o)}</td>${arch?'':`<td>${esc(procActual(o))}</td><td style="letter-spacing:2px">${esc(rutaLetras(o))}</td>`}<td onclick="event.stopPropagation()" style="overflow:visible">${arch?(puede('planeacion','administracion')?`<button class="btn btn-sm" style="background:#16a34a;color:#fff" onclick="modalEstado('${idq(o)}')">↩ Recuperar</button>`:''):'<span style="color:var(--muted)">›</span>'}</td></tr>`).join('')}
+  ${rows.map(o=>`<tr onclick="detailOP('${o.id}')">${arch?'':`<td>${scoreCell(o)}</td>`}${conEst?`<td>${bEst(o.estado,o)}</td>`:''}<td>${tipoTag(o)}</td><td class="td-num">${o.op} ITEM ${o.item_num??'—'}</td><td>${o.unidades??'—'}</td><td>${esc(o.empresa||'—')}</td><td style="max-width:260px">${esc(o.descripcion||'—')}</td><td style="width:60px;height:44px">${imgTag(o,80,'max-width:56px;max-height:40px;object-fit:contain')}</td><td>${fmtDate(o.fecha_entrega_prod||o.fecha_pactada)}</td>${arch?'':`<td>${diasEntTag(o)}</td>`}<td>${avTag(o)}</td>${arch?'':`<td>${esc(procActual(o))}</td><td style="letter-spacing:2px">${esc(rutaLetras(o))}</td>`}<td onclick="event.stopPropagation()" style="overflow:visible">${arch?(puede('planeacion','administracion')?`<button class="btn btn-sm" style="background:#16a34a;color:#fff" onclick="modalEstado('${idq(o)}')">↩ Recuperar</button>`:''):'<span style="color:var(--muted)">›</span>'}</td></tr>`).join('')}
   </tbody></table></div>`;
 }
 
@@ -1590,7 +1592,7 @@ function ctlTabla(data){
     <td onclick="event.stopPropagation()" style="white-space:nowrap;overflow:visible">${ed?`<button class="ctl-ac" title="Reasignar ruta y horas" onclick="modalRutaEdit('${j}')">🧭</button><button class="ctl-ac" title="Cambiar estado" onclick="modalEstado('${j}')">🔄</button><button class="ctl-ac" title="Operarios" onclick="modalOperarios('${j}')">👷</button><button class="ctl-ac" title="Avance por proceso" onclick="modalAvancePasos('${j}')">📈</button>`:''}<button class="ctl-ac" title="Ver detalle" onclick="detailOP('${j}')">›</button></td>
     <td style="min-width:150px;max-width:210px"><b>${esc(o.empresa||'—')}</b></td>
     <td style="min-width:200px;max-width:300px;font-size:12px">${esc(o.descripcion||'—')}</td>
-    <td>${bEst(o.estado)}</td><td>${o.prioridad?bPrio(o.prioridad):'—'}</td>
+    <td>${bEst(o.estado,o)}</td><td>${o.prioridad?bPrio(o.prioridad):'—'}</td>
     <td data-sort-v="${cerr?'':scoreOP(o).total}">${cerr?'—':scoreCell(o)}</td>
     <td data-sort-v="${o.fecha_entrega_prod||o.fecha_pactada||''}" style="white-space:nowrap">${fmtDate(o.fecha_entrega_prod||o.fecha_pactada)}</td>
     <td data-sort-v="${cerr||d==null?'':d}">${cerr?'—':diasEntTag(o)}</td>
@@ -2085,7 +2087,7 @@ function modalEstado(id){
   const lista=ESTADOS_LISTA.includes(op.estado)?ESTADOS_LISTA:[op.estado,...ESTADOS_LISTA];
   openModal(`🔄 Cambiar estado — ${opTitulo(op)}`,
     ayudaForm('Elige el nuevo estado. Queda registrado en el historial de la OP con tu nombre. Si la pasas a **TERMINADO** deja de aparecer en este módulo.')+
-    `<div style="margin-bottom:12px">Estado actual: ${bEst(op.estado)}</div>
+    `<div style="margin-bottom:12px">Estado actual: ${bEst(op.estado,op)}</div>
     <div class="form-grid col1">
       <div class="field"><label>Nuevo estado</label><select id="es-est">${lista.map(e=>`<option value="${esc(e)}" ${op.estado===e?'selected':''}>${esc(e)}</option>`).join('')}</select></div>
       <div class="field"><label>Motivo / observación (opcional)</label><input id="es-obs" placeholder="Ej: esperando material del cliente"></div>
@@ -2118,7 +2120,7 @@ function modalProduccion(id){
   const op=opDe(id); if(!op) return; const s=pasoActual(op);
   const hrs=MAQ_EDIT.map(b=>[MAQ[b].l,Number(op[MAQ[b].hrs])||0,MAQ[b].c]).filter(r=>r[1]>0);
   openModal(`🏭 Producción — ${opTitulo(op)}`,
-    `${dr('Estado',bEst(op.estado))}${dr('Avance global',`<b>${pctOp(op)}%</b>`)}
+    `${dr('Estado',bEst(op.estado,op))}${Number(op.cant_facturada)>0&&!op.despachado?dr('Facturación',`<b>${Number(op.cant_facturada)} de ${Number(op.unidades)||0} und</b>${op.factura_num?' · factura '+esc(op.factura_num):''}${op.facturado_at?' · '+esc(String(op.facturado_at).slice(0,10)):''}`):''}${dr('Avance global',`<b>${pctOp(op)}%</b>`)}
     ${dr('Proceso actual',s?`MQ${s.i} · ${esc(s.raw)}`:'—')}
     ${dr('Operario del paso actual',s&&s.oper?esc(s.oper):'—')}
     ${dr('Fecha pactada',pactadaTag(op))}
@@ -2191,7 +2193,7 @@ function detailOP(id,_r){
   _DET_ID=id; const j=idq(op);
   const p=pctOp(op), s=pasoActual(op), d=diasPactada(op);
   const hero=`<div class="cot-hero"><div class="cot-hero-top"><div class="cot-hero-left"><div class="cot-hero-id">${opTitulo(op)}</div><div class="cot-hero-empresa">${esc(op.empresa||'—')}</div><div class="cot-hero-sub" style="white-space:normal">${esc(op.descripcion||'')}</div></div><div class="cot-hero-right">${thumbProd(op,64)}</div></div>
-    <div class="cot-hero-badges">${op.cot_num?`<span class="badge azul" title="Cotización">COT-${esc(String(op.cot_num))}</span>`:''}${bEst(op.estado)}${bPrio(op.prioridad)}${scoreBadge(op)}${op.externo?'<span class="badge">🚚 Externo</span>':''}${d!=null&&!op.despachado?diasTag(d):''}</div>
+    <div class="cot-hero-badges">${op.cot_num?`<span class="badge azul" title="Cotización">COT-${esc(String(op.cot_num))}</span>`:''}${bEst(op.estado,op)}${bPrio(op.prioridad)}${scoreBadge(op)}${op.externo?'<span class="badge">🚚 Externo</span>':''}${d!=null&&!op.despachado?diasTag(d):''}</div>
     <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:11px;margin-top:12px;opacity:.9"><span>Avance global</span><b style="font-family:var(--mono);font-size:16px">${p}%</b></div>
     <div class="progreso-bar" style="background:rgba(255,255,255,.2)"><div class="progreso-fill ${p>=100?'ok':''}" style="width:${p}%"></div></div>
     ${s?`<div style="font-size:11.5px;opacity:.85;margin-top:8px">▶ Proceso actual: <b>MQ${s.i} · ${esc(s.raw)}</b>${s.oper?' · 👷 '+esc(s.oper):''}</div>`:''}</div>`;
@@ -2322,7 +2324,7 @@ const opCols=extra=>[
   {h:'OP · Ítem',v:o=>'<b style="white-space:nowrap">'+opTitulo(o)+'</b>',s:o=>(Number(o.op)||0)*1000+(Number(o.item_num)||0)},
   {h:'Cliente',v:o=>`<div style="min-width:140px">${esc(o.empresa||'—')}</div>`,s:o=>o.empresa||''},
   {h:'Descripción',v:o=>`<div style="min-width:170px;max-width:290px;overflow-wrap:anywhere">${esc(String(o.descripcion||'').slice(0,100))}</div>`},
-  {h:'Estado',v:o=>bEst(o.estado),s:o=>o.estado||''},
+  {h:'Estado',v:o=>bEst(o.estado,o),s:o=>o.estado||''},
   ...extra];
 const diasBadge=o=>{ const d=diasPactada(o); return `<span style="white-space:nowrap">${fmtDate(o.fecha_pactada)} ${d!=null?diasTag(d):''}</span>`; };
 // ── PESTAÑA: EN PRODUCCIÓN (solo EN PROCESO y TRABAJO EXTERNO) ──────────
@@ -2334,7 +2336,7 @@ function prodCard(op){
   return `<div class="list-card" onclick="detailOP('${idq(op)}')">
     <div style="display:flex;gap:10px;align-items:flex-start">${thumbProd(op,44)}
       <div style="flex:1;min-width:0"><div class="lc-top"><div style="min-width:0;flex:1"><div class="lc-id">${opTitulo(op)}</div><div class="lc-title">${esc(op.empresa||'—')}</div><div class="lc-sub">${esc(String(op.descripcion||'').slice(0,80))}</div></div>
-      <div style="text-align:right;flex-shrink:0">${bEst(op.estado)}<br>${bPrio(op.prioridad)}<br>${scoreBadge(op)}</div></div></div></div>
+      <div style="text-align:right;flex-shrink:0">${bEst(op.estado,op)}<br>${bPrio(op.prioridad)}<br>${scoreBadge(op)}</div></div></div></div>
     <div class="lc-meta">${pasoChip(op)} ${operBadge(op)} ${extBadge(op)}</div>
     <div class="lc-meta"><div style="flex:1">${prog(pctOp(op))}</div><b style="font-size:12px;font-family:var(--mono)">${pctOp(op)}%</b></div>
     <div class="lc-meta" style="margin-top:4px"><span style="font-size:11px;color:var(--muted)">📅 ${fmtDate(op.fecha_pactada)} ${d!=null?diasTag(d):''}</span><span style="font-size:11px;color:var(--muted);margin-left:auto">S${op.semana||'—'}</span></div>
@@ -2408,7 +2410,7 @@ function rutaPorOP(tabs){
   const banner=moduleBanner('🧭','Ruta de una OP',op?`${opTitulo(op)} · ${esc(op.empresa||'')}`:'Elige una OP para ver sus pasos, avance y operarios',tabs);
   if(op){
     const j=idq(op);
-    setContent(`${banner}<div class="dash-card" style="margin-top:12px"><div style="display:flex;gap:10px;align-items:flex-start">${thumbProd(op,52)}<div style="flex:1;min-width:0"><div class="lc-id">${opTitulo(op)}</div><div class="lc-title">${esc(op.empresa||'—')}</div><div class="lc-sub">${esc(op.descripcion||'')}</div></div><div>${bEst(op.estado)}</div></div>
+    setContent(`${banner}<div class="dash-card" style="margin-top:12px"><div style="display:flex;gap:10px;align-items:flex-start">${thumbProd(op,52)}<div style="flex:1;min-width:0"><div class="lc-id">${opTitulo(op)}</div><div class="lc-title">${esc(op.empresa||'—')}</div><div class="lc-sub">${esc(op.descripcion||'')}</div></div><div>${bEst(op.estado,op)}</div></div>
       <div class="lc-meta"><div style="flex:1">${prog(pctOp(op))}</div><b style="font-family:var(--mono)">${pctOp(op)}%</b></div>
       <div class="avq-acts"><button class="btn btn-soft btn-sm" onclick="modalAvancePasos('${j}')">📈 Avance</button><button class="btn btn-soft btn-sm" onclick="modalOperarios('${j}')">👷 Operarios</button><button class="btn btn-soft btn-sm" onclick="detailOP('${j}')">📋 Detalle</button></div></div>
       ${rutaPasosHtml(op)}<div style="text-align:center;padding:14px 0 90px"><button class="btn btn-ghost" onclick="_rutaF.op='';ruta()">← Elegir otra OP</button></div>`);
@@ -2416,7 +2418,7 @@ function rutaPorOP(tabs){
   }
   const data=base.filter(o=>buscaOP(o,_rutaF.q)).sort(porUrgencia);
   const cardR=o=>{ const ps=pasosDe(o);
-    return `<div class="list-card" style="padding:11px 13px" onclick="rutaVerOP('${idq(o)}')"><div class="lc-top" style="margin-bottom:2px"><div style="min-width:0;flex:1"><div class="lc-id">${opTitulo(o)}</div><div class="lc-title" style="font-size:13px">${esc(o.empresa||'—')}</div></div>${bEst(o.estado)}</div>
+    return `<div class="list-card" style="padding:11px 13px" onclick="rutaVerOP('${idq(o)}')"><div class="lc-top" style="margin-bottom:2px"><div style="min-width:0;flex:1"><div class="lc-id">${opTitulo(o)}</div><div class="lc-title" style="font-size:13px">${esc(o.empresa||'—')}</div></div>${bEst(o.estado,o)}</div>
       <div class="lc-meta" style="margin-top:4px">${ps.length?ps.map(s=>`<span class="badge ${pasoActual(o)?.i===s.i?'azul':'gris'}" title="${esc(s.raw)}">${s.i}. ${MAQ[s.b].ic} ${s.b==='externo'?esc(s.raw.slice(0,18)):MAQ[s.b].l+' '+s.pct+'%'}</span>`).join(''):'<span class="badge gris">Sin ruta</span>'}</div></div>`; };
   const colsR=opCols([
     {h:'Ruta (pasos)',v:o=>{ const ps=pasosDe(o); return ps.length?`<div style="display:flex;flex-wrap:wrap;gap:3px;min-width:240px">${ps.map(s=>`<span class="badge ${pasoActual(o)?.i===s.i?'azul':'gris'}" title="${esc(s.raw)}">${s.i}. ${MAQ[s.b].ic} ${s.b==='externo'?esc(s.raw.slice(0,18)):MAQ[s.b].l+' '+s.pct+'%'}</span>`).join('')}</div>`:'<span class="badge gris">Sin ruta</span>'; },s:o=>pasosDe(o).length}]);
@@ -2446,7 +2448,7 @@ function operarios(){
     <div class="filter-bar-selects open"><select onchange="oprSet('oper',this.value)"><option value="">Operario</option>${nombres.map(n=>`<option value="${esc(n)}" ${_oprF.oper===n?'selected':''}>${esc(n)}</option>`).join('')}</select>
     ${(_oprF.q||_oprF.oper)?`<button class="btn btn-ghost btn-sm" onclick="_oprF.q='';_oprF.oper='';pgReset();operarios()">✕ Limpiar</button>`:''}</div></div>`;
   const card=o=>{ const j=idq(o), act=pasoActual(o), d=diasPactada(o);
-    return `<div class="list-card" onclick="modalOperarios('${j}')"><div class="lc-top"><div style="min-width:0;flex:1"><div class="lc-id">${opTitulo(o)}</div><div class="lc-title">${esc(o.empresa||'—')}</div><div class="lc-sub">${esc(String(o.descripcion||'').slice(0,70))}</div></div><div style="text-align:right;flex-shrink:0">${bEst(o.estado)}<br>${d!=null?diasTag(d):''}</div></div>
+    return `<div class="list-card" onclick="modalOperarios('${j}')"><div class="lc-top"><div style="min-width:0;flex:1"><div class="lc-id">${opTitulo(o)}</div><div class="lc-title">${esc(o.empresa||'—')}</div><div class="lc-sub">${esc(String(o.descripcion||'').slice(0,70))}</div></div><div style="text-align:right;flex-shrink:0">${bEst(o.estado,o)}<br>${d!=null?diasTag(d):''}</div></div>
       ${pasosDe(o).map(s=>`<div class="opr-step"><span class="rp-num" style="width:22px;height:22px;font-size:11px;background:${MAQ[s.b].c}">${s.i}</span><div style="flex:1;min-width:0"><div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.raw)}${act&&act.i===s.i?' <span class="badge azul">actual</span>':''}</div>${s.nota?`<div style="font-size:11px;color:var(--muted)">${esc(s.nota)}</div>`:''}</div>
         ${s.oper?`<span class="badge teal">👷 ${esc(s.oper)}</span>`:'<span class="badge naranja">Sin asignar</span>'}<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();modalOperarios('${j}',${s.i})">${s.oper?'Cambiar':'Asignar'}</button></div>`).join('')}</div>`; };
   if(!data.length){ setContent(banner+cargaH+fb+empty(_oprF.chip==='sin'?'Todas las OP de esta vista tienen sus pasos asignados 👏':'Sin resultados','👷')); return; }
@@ -2468,7 +2470,7 @@ function avqCard(op){
       <div style="flex:1;min-width:0"><div class="lc-top" style="margin-bottom:2px"><div class="lc-id">${opTitulo(op)}</div>${dias}</div>
       <div class="lc-title">${esc(op.empresa||'—')}</div><div class="lc-sub">${esc(String(op.descripcion||'').slice(0,80))}</div></div></div>
     <div class="lc-meta"><div style="flex:1">${prog(pctOp(op))}</div><b style="font-size:13px;font-family:var(--mono);color:${pctColor(pctOp(op))}">${pctOp(op)}%</b></div>
-    <div class="lc-meta">${pasoChip(op)} ${bEst(op.estado)} ${operBadge(op)}</div>
+    <div class="lc-meta">${pasoChip(op)} ${bEst(op.estado,op)} ${operBadge(op)}</div>
     <div class="avq-acts">
       <button class="btn btn-soft" onclick="event.stopPropagation();modalAvancePasos('${j}')">📈 Actualizar avance</button>
       <button class="btn btn-soft" onclick="event.stopPropagation();modalEtapas('${j}')">⏭️ Avanzar etapa</button>

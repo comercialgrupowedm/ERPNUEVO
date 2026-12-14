@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261211-1526">
+<meta name="app-build" content="20261214-1119">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -3655,7 +3655,11 @@ window.feRemBuscar=async force=>{
   }catch(e){ toast('❌ '+errMsg(e),'error'); }
 };
 function datos(){
-  return {op:gv('fr-op')||null,cot_num:gv('fr-cot')||null,empresa:gv('fr-emp'),nit:gv('fr-nit'),direccion:gv('fr-dir'),ciudad:gv('fr-ciu'),contacto:gv('fr-con'),telefono:gv('fr-tel'),oc_cliente:gv('fr-oc'),proyecto:gv('fr-pro'),observaciones:gv('fr-obs'),fecha:gv('fr-fec'),lineas:R.lineas.filter(l=>String(l.descripcion||'').trim()&&Number(l.cantidad)>0).map(l=>{ const it=l.id_prod?(R.items||[]).find(x=>x.id_prod===l.id_prod):null; return {...l,item:l.item!=null?l.item:(it?it.item:null)}; })};
+  return {estado:(document.getElementById('fr-est')||{}).value||undefined,factura_num:gv('fr-fac')||null,op:gv('fr-op')||null,cot_num:gv('fr-cot')||null,empresa:gv('fr-emp'),nit:gv('fr-nit'),direccion:gv('fr-dir'),ciudad:gv('fr-ciu'),contacto:gv('fr-con'),telefono:gv('fr-tel'),oc_cliente:gv('fr-oc'),proyecto:gv('fr-pro'),observaciones:gv('fr-obs'),fecha:gv('fr-fec'),lineas:R.lineas.filter(l=>String(l.descripcion||'').trim()&&Number(l.cantidad)>0).map(l=>{ const it=l.id_prod?(R.items||[]).find(x=>x.id_prod===l.id_prod):null; return {...l,item:l.item!=null?l.item:(it?it.item:null)}; })};
+}
+function tipoRemHtml(m){
+  const cur=(m&&m.libre&&m.estado)||'DESPACHADA', opts=[['DESPACHADA','📦 Despacho (la pieza sale de producción)'],['FACTURADA','💲 Solo facturación (sigue en producción)'],['BORRADOR','Borrador'],['ENVIADA','Enviada'],['RECIBIDA','Recibida'],['ANULADA','Anulada']];
+  return `<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-right:8px"><select id="fr-est" style="width:auto;height:38px" onchange="document.getElementById('fr-facw').style.display=this.value==='FACTURADA'?'inline-flex':'none'">${opts.map(o=>`<option value="${o[0]}" ${cur===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select><span id="fr-facw" style="display:${cur==='FACTURADA'?'inline-flex':'none'};gap:4px;align-items:center"><input id="fr-fac" placeholder="N.º factura" value="${E(m&&m.factura_num||'')}" style="width:130px;height:38px"></span></span>`;
 }
 const f=(l,id,v,extra)=>`<div style="padding:2px 4px;border-right:1px solid #cbd5e1"><label style="display:block;font-size:8px;font-weight:700;color:#1a3a6b;text-transform:uppercase;padding:2px 3px 0">${l}</label><input id="${id}" value="${E(v||'')}" ${extra||''}></div>`;
 window.formLibreRem=function(id){
@@ -3702,7 +3706,7 @@ window.formLibreRem=function(id){
     <td style="width:40%;text-align:center;vertical-align:middle"><div style="border-top:2px solid #1a3a6b;margin:30px 20px 4px"></div><div>Mauricio García</div><div style="color:#555">CEO — Grupo WEDM</div></td></tr></table>
    <table style="margin-top:26px"><tr>${['ENTREGADO POR|Grupo WEDM','RECIBIDO POR|Nombre y firma','FECHA RECIBIDO|&nbsp;'].map(x=>{ const [a,b]=x.split('|'); return `<td style="width:33%;text-align:center;padding:0 10px"><div style="border-top:1.5px solid #1a3a6b;margin-bottom:4px"></div><div style="font-size:9px;font-weight:700;color:#1a3a6b">${a}</div><div style="font-size:8.5px;color:#555;margin-top:2px">${b}</div></td>`; }).join('')}</tr></table>
   </div>`;
-  feAbrir(m?`📄 Editar remisión${m.numero?' N° '+m.numero:''}`:'📄 Nueva remisión',html,`<button class="pr" onclick="feRemImprimir()">🖨️ Imprimir / PDF</button><button class="sv" onclick="feRemGuardar()">💾 ${m?'Guardar cambios':'Crear remisión'}</button>`);
+  feAbrir(m?`📄 Editar remisión${m.numero?' N° '+m.numero:''}`:'📄 Nueva remisión',html,`${modoPaso?'':tipoRemHtml(m)}<button class="pr" onclick="feRemImprimir()">🖨️ Imprimir / PDF</button><button class="sv" onclick="feRemGuardar()">💾 ${m?'Guardar cambios':'Crear remisión'}</button>`);
   $('fr-dl').innerHTML=listas(); refrescar(); cargaIdx();
   if(!modoPaso&&(gv('fr-op')||gv('fr-cot'))) feRemBuscar(false);
 };
@@ -3710,6 +3714,8 @@ window.formEditarRem=function(id){ window.formLibreRem(id); };   // Editar → v
 window.feRemGuardar=async()=>{
   const d=datos(); if(!d.empresa){ toast('Escribe el cliente','error'); return; }
   if(!d.lineas.length){ toast('Agrega al menos un ítem con cantidad','error'); return; }
+  if(R.modo!=='paso'&&d.estado==='FACTURADA'&&!d.factura_num){ toast('Escribe el número de factura','error'); return; }
+  if(R.modo!=='paso'&&d.estado==='FACTURADA'&&!d.lineas.some(l=>l.id_prod)){ toast('Para que producción lo vea como facturado, elige los ítems de la OP (no solo ítems manuales)','error'); return; }
   if(R.modo==='paso'){   // remisión del paso a paso: se edita sin cambiar su estado ni su flujo
     const m0=remDe(R.id), num=(document.getElementById('fr-num')||{}).value||'';
     const dd={empresa:d.empresa,nit:d.nit,ciudad:d.ciudad,direccion:d.direccion,contacto:d.contacto,telefono:d.telefono,oc_cliente:d.oc_cliente,fecha:d.fecha,proyecto:d.proyecto,observaciones:d.observaciones,lineas:d.lineas.map(l=>({id_prod:l.id_prod||null,item:l.item,descripcion:l.descripcion,cantidad:l.cantidad,unidades:l.unidades}))};
