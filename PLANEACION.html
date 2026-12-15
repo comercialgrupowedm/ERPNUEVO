@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261215-1206">
+<meta name="app-build" content="20261215-1213">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -2082,6 +2082,12 @@ async function guardarExterno(id){
 
 // ── MODAL: CAMBIAR ESTADO (reutiliza planeacion_registrar_avance con solo p_estado) ──
 const ESTADOS_LISTA=['PENDIENTE MP Y DISEÑO','PENDIENTE DISEÑO','PENDIENTE MP','EN PROCESO','TRABAJO EXTERNO','PAUSADO','PENDIENTE DESPACHO','TERMINADO','CANCELADO'];
+async function devolverDespacho(j){
+  const op=opDe(j); if(!op) return;
+  const f=prompt('Devolver '+opTitulo(op)+' a producción: vuelve al control como NO despachada y su remisión queda como FACTURADA (no se elimina).\n\nN.º de factura (opcional):',''); if(f===null) return;
+  try{ showBusy(); const r=await sb.rpc('prod_devolver_despacho',{p_id:op.id,p_factura:String(f).trim()||null}); hideBusy(); closeModal&&closeModal(); toast('↩️ Devuelta a producción'+(r&&r.numeros?' · REM-'+r.numeros+' queda facturada':'')); await recargar(); }
+  catch(e){ hideBusy(); toast('❌ '+errMsg(e),'error'); }
+}
 function modalEstado(id){
   const op=opDe(id); if(!op||!soloEditor()) return;
   const lista=ESTADOS_LISTA.includes(op.estado)?ESTADOS_LISTA:[op.estado,...ESTADOS_LISTA];
@@ -2200,6 +2206,7 @@ function detailOP(id,_r){
   const A=[['📈','#2563eb','AVANCE',`modalAvancePasos('${j}')`],...(puede('planeacion','administracion')?[['🖼️','#7c3aed','IMAGEN',`modalImagen('${j}')`]]:[]),['🏭','#0d9488','PRODUCCIÓN',`modalProduccion('${j}')`],['✅','#16a34a','CALIDAD',`modalCalidad('${j}')`],['🚚','#7b1fa2','SERVICIO EXT.',`modalExterno('${j}')`],['📥',op.externo?'#7b1fa2':'#94a3b8','RECIBIR EXTERNO',op.externo?`recibirExterno('${j}')`:`toast('Primero hay que enviar la pieza a trabajo externo')`],
            ['🧭','#1e3a5f','RUTA Y TIEMPOS',puede('planeacion','administracion')?`modalRutaEdit('${j}')`:`modalRuta('${j}')`],['🔄','#d97706','CAMBIAR ESTADO',`modalEstado('${j}')`],['⏱️','#0284c7','HORAS',`modalHoras('${j}')`],['👷','#db2777','OPERARIO',`modalOperarios('${j}')`],['🚚','#16a34a','PEDIR REMISIÓN',`pedirRemision('${j}')`]];
   if(puede('planeacion','administracion')&&(DB.produccion||[]).some(x=>x.op===op.op&&x.id!==op.id&&!x.despachado&&x.estado!=='CANCELADO')||puede('planeacion','administracion')&&!op.despachado&&op.estado!=='CANCELADO') A.push(['🚀','#7c3aed','LIBERAR TODA LA OP',`liberarOP(${op.op})`]);
+  if(op.despachado&&puede('administracion')) A.push(['↩️','#b45309','DEVOLVER A PRODUCCIÓN',`devolverDespacho('${j}')`]);
   if(puede('planeacion','administracion')) A.push(['✏️','#475569','EDITAR ÍTEM',`formEditarItem('${j}')`],['🗑','#dc2626','ELIMINAR ÍTEM',`eliminarItemOP('${j}')`]);
   const grid=`<div class="cot-action-grid">${A.map(([ic,c,l,fn])=>`<button class="cot-action-btn" onclick="${fn}"><span class="cot-action-ic" style="background:${c}">${ic}</span><span class="cot-action-lbl">${l}</span></button>`).join('')}</div>`;
   const pe0=puede('planeacion','administracion');
