@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261215-1206">
+<meta name="app-build" content="20261215-1211">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -2197,9 +2197,8 @@ function rlImprimir(){
 }
 async function remAFact(id){
   const m=remDe(id); if(!m) return;
-  const f=prompt('REM-'+(m.numero||'')+' se devuelve a producción: las piezas vuelven al control como NO despachadas y la remisión queda como FACTURADA.\n\nN.º de factura:',m.factura_num||''); if(f===null) return;
-  if(!String(f).trim()){ toast('Escribe el número de factura','error'); return; }
-  try{ showBusy(); await sb.rpc('remision_a_facturada',{p_id:id,p_factura:String(f).trim()}); await recargar(); try{ closeDetail(); }catch(_){} toast('↩️ Devuelta a producción · queda como Facturada'); }
+  const f=prompt('REM-'+(m.numero||'')+' se devuelve a producción: las piezas vuelven al control como NO despachadas y la remisión queda como FACTURADA.\n\nN.º de factura (opcional, déjalo vacío si aún no hay):',m.factura_num||''); if(f===null) return;
+  try{ showBusy(); await sb.rpc('remision_a_facturada',{p_id:id,p_factura:String(f).trim()||null}); await recargar(); try{ closeDetail(); }catch(_){} toast('↩️ Devuelta a producción · queda como Facturada'); }
   catch(e){ toast('❌ '+errMsg(e),'error'); } finally{ hideBusy(); }
 }
 async function remEliminar(id){
@@ -3698,7 +3697,7 @@ function datos(){
 }
 function tipoRemHtml(m){
   const cur=(m&&m.libre&&m.estado)||'DESPACHADA', opts=[['DESPACHADA','📦 Despacho (la pieza sale de producción)'],['FACTURADA','💲 Solo facturación (sigue en producción)'],['BORRADOR','Borrador'],['ENVIADA','Enviada'],['RECIBIDA','Recibida'],['ANULADA','Anulada']];
-  return `<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-right:8px"><select id="fr-est" style="width:auto;height:38px" onchange="document.getElementById('fr-facw').style.display=this.value==='FACTURADA'?'inline-flex':'none'">${opts.map(o=>`<option value="${o[0]}" ${cur===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select><span id="fr-facw" style="display:${cur==='FACTURADA'?'inline-flex':'none'};gap:4px;align-items:center"><input id="fr-fac" placeholder="N.º factura" value="${E(m&&m.factura_num||'')}" style="width:130px;height:38px"><button type="button" class="nop" style="height:38px;padding:0 10px;border:1px solid #f59e0b;background:#fef3c7;color:#92400e;border-radius:6px;font-weight:700;cursor:pointer" onclick="feRemSinOP()" title="Si el ítem aún no tiene OP, créala aquí">🏭 Crear OP de lo que falta</button></span></span>`;
+  return `<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-right:8px"><select id="fr-est" style="width:auto;height:38px" onchange="document.getElementById('fr-facw').style.display=this.value==='FACTURADA'?'inline-flex':'none'">${opts.map(o=>`<option value="${o[0]}" ${cur===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select><span id="fr-facw" style="display:${cur==='FACTURADA'?'inline-flex':'none'};gap:4px;align-items:center"><input id="fr-fac" placeholder="N.º factura (opcional)" value="${E(m&&m.factura_num||'')}" style="width:130px;height:38px"><button type="button" class="nop" style="height:38px;padding:0 10px;border:1px solid #f59e0b;background:#fef3c7;color:#92400e;border-radius:6px;font-weight:700;cursor:pointer" onclick="feRemSinOP()" title="Si el ítem aún no tiene OP, créala aquí">🏭 Crear OP de lo que falta</button></span></span>`;
 }
 const f=(l,id,v,extra)=>`<div style="padding:2px 4px;border-right:1px solid #cbd5e1"><label style="display:block;font-size:8px;font-weight:700;color:#1a3a6b;text-transform:uppercase;padding:2px 3px 0">${l}</label><input id="${id}" value="${E(v||'')}" ${extra||''}></div>`;
 window.formLibreRem=function(id){
@@ -3753,7 +3752,6 @@ window.formEditarRem=function(id){ window.formLibreRem(id); };   // Editar → v
 window.feRemGuardar=async()=>{
   const d=datos(); if(!d.empresa){ toast('Escribe el cliente','error'); return; }
   if(!d.lineas.length){ toast('Agrega al menos un ítem con cantidad','error'); return; }
-  if(R.modo!=='paso'&&d.estado==='FACTURADA'&&!d.factura_num){ toast('Escribe el número de factura','error'); return; }
   if(R.modo!=='paso'&&d.estado==='FACTURADA'&&!d.lineas.some(l=>l.id_prod)){ toast('Para que producción lo vea como facturado, elige los ítems de la OP (no solo ítems manuales)','error'); return; }
   if(R.modo==='paso'){   // remisión del paso a paso: se edita sin cambiar su estado ni su flujo
     const m0=remDe(R.id), num=(document.getElementById('fr-num')||{}).value||'';
