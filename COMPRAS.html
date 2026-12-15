@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261212-0954">
+<meta name="app-build" content="20261215-1137">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -1282,6 +1282,7 @@ function lineaCard(m){
   const sel=puedeSel(m);
   const btns=[];
   if(window.chatOn&&chatOn('gen_chat')) btns.push(`<button class="btn btn-sm btn-ghost" title="Chat de este ítem" onclick="event.stopPropagation();chatAbrir('${m.id_prod}','${p.op??''}','OP-${m.id_prod} · ${esc(m.material).replace(/'/g,'')}','')">💬</button>`);
+  btns.push(`<button class="btn btn-sm btn-ghost" title="Ver planos de esta OP" onclick="event.stopPropagation();comprasPlanos('${m.id_prod}')">📐 Planos</button>`);
   if(puedeCompras()){
     btns.push(`<button class="btn btn-sm btn-ghost" onclick="event.stopPropagation();abrirEditar('${m.id}')">✏️ Editar</button>`);
     if(m.estado==='SOLICITADO'){ btns.push(`<button class="btn btn-sm" style="background:#0f766e;color:#fff" onclick="event.stopPropagation();abrirComprar(['${m.id}'])">🛒 Comprar</button>`,`<button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="event.stopPropagation();abrirRechazar('${m.id}')">✖</button>`); }
@@ -1429,6 +1430,24 @@ async function cargarDwgPedido(id){
     const e=document.getElementById('me-dwg'); if(!e) return;
     e.innerHTML=rows.length?rows.map(a=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border)"><span style="flex:1;color:var(--text)">📐 ${esc(a.nombre||'DWG')} <span style="opacity:.6">${esc(a.created_by||'')} · ${String(a.created_at||'').slice(0,10)}</span></span><button type="button" class="btn btn-sm btn-ghost" onclick="descargarDwg('${a.id}')">⬇ Descargar</button></div>`).join(''):'Diseño no ha subido archivos DWG para esta OP.';
   }catch(e){ const x=document.getElementById('me-dwg'); if(x) x.textContent='No se pudieron cargar: '+errMsg(e); }
+}
+// — Planos de la OP (solo ver/descargar) —
+async function comprasPlanos(idProd){
+  const p=prodDe(idProd)||{};
+  openModal('📐 Planos · OP-'+(p.op??'—')+(p.item_num!=null?' · ítem '+p.item_num:''),'<div id="cpl-box" style="min-height:60px;color:var(--muted)">⏳ Cargando…</div>','<button class="btn btn-ghost" onclick="closeModal()">Cerrar</button>');
+  try{
+    const rows=await GET('prod_archivos','select=id,tipo,nombre,mime,created_by,created_at&tipo=in.(plano,dwg)&or=(id_prod.eq.'+encodeURIComponent(idProd)+(p.id_item?',id_item.eq.'+encodeURIComponent(p.id_item):'')+')&order=created_at.desc');
+    const b=document.getElementById('cpl-box'); if(!b) return;
+    b.innerHTML=rows.length?rows.map(a=>{ const im=/^image\//.test(a.mime||''), pdf=/pdf/i.test(a.mime||''); const ic=a.tipo==='dwg'?'📐':(im?'🖼️':(pdf?'📄':'📎'));
+      return `<div style="display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--border)"><div style="font-size:22px">${ic}</div><div style="flex:1;min-width:0;overflow-wrap:anywhere"><b style="font-size:13px;color:var(--text)">${esc(a.nombre||'Plano')}</b><div style="font-size:11px;color:var(--muted)">${String(a.created_at||'').slice(0,10)}${a.created_by?' · '+esc(a.created_by):''}${a.tipo==='dwg'?' · DWG':''}</div></div>${a.tipo==='dwg'?'':`<button class="btn btn-sm btn-primary" onclick="comprasPlanoVer('${a.id}')">👁 Ver</button>`}<button class="btn btn-sm btn-ghost" onclick="descargarDwg('${a.id}')">⬇</button></div>`; }).join(''):'Esta OP todavía no tiene planos cargados.';
+  }catch(e){ const x=document.getElementById('cpl-box'); if(x) x.textContent='No se pudieron cargar: '+errMsg(e); }
+}
+async function comprasPlanoVer(id){
+  showBusy();
+  try{
+    const r=await GET('prod_archivos','select=nombre,mime,data&id=eq.'+encodeURIComponent(id)); const a=r&&r[0]; if(!a||!a.data){ T('Archivo no disponible','error'); return; }
+    const u=/^https?:/i.test(a.data)?a.data:_dwgUrlBlob(a.data); const w=window.open(u,'_blank'); if(!w){ const l=document.createElement('a'); l.href=u; l.target='_blank'; document.body.appendChild(l); l.click(); l.remove(); }
+  }catch(e){ T('❌ '+errMsg(e),'error'); } finally{ hideBusy(); }
 }
 async function descargarDwg(id){
   showBusy();
