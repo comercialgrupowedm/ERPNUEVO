@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261214-1121">
+<meta name="app-build" content="20261215-1206">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -1086,7 +1086,7 @@ async function doLogin(){
 const DB={}; const _SYNC={init:false}; let MOD='dashboard';
 const TITLES={papelera:'Papelera',dashboard:'Inicio',remisiones:'Remisiones',porpedir:'Por pedir',marquillas:'Cotizar marquillas',mqlista:'Marquillas',cotizaciones:'Cotizaciones',elementos:'Elementos / Ítems'};
 const PG_BASE=(window.innerWidth<700?20:25);
-const REM_EST={PEDIDA:['Pedida','naranja'],SELECCIONADA:['Seleccionada','azul'],GENERADA:['Generada','urg'],DESPACHADA:['Despachada','verde'],CANCELADA:['Cancelada','rojo']};
+const REM_EST={PEDIDA:['Pedida','naranja'],SELECCIONADA:['Seleccionada','azul'],GENERADA:['Generada','urg'],DESPACHADA:['Despachada','verde'],FACTURADA:['Facturada','verde'],CANCELADA:['Cancelada','rojo']};
 const PROD_SEL_R='id,op,item_num,cot_num,empresa,descripcion,unidades,cant_despachada,calidad_estado,despachado,es_garantia,asesor,tiene_imagen,imagen_drive_id';
 
 // ── Imagen de la OP (misma lógica que Diseño / Calidad) ──
@@ -1286,6 +1286,7 @@ function detalleRem(id){
   if(puede('administracion','calidad')&&['PEDIDA','SELECCIONADA','GENERADA','DESPACHADA'].includes(m.estado)&&m.estado!=='CANCELADA') b.push(btn('✏️','#475569','Editar datos',`formEditarRem('${id}')`));
   if(puedeLibre()&&!esFinal(m)) b.push(btn('📝','#7c3aed','Formulario libre',`formLibreRem('${id}')`));
   if(puede('administracion')&&!esFinal(m)&&['PEDIDA','SELECCIONADA','GENERADA'].includes(m.estado)) b.push(btn('✖️','#dc2626','Cancelar remisión',`remCancelar('${id}')`));
+  if(puede('administracion')&&m.estado==='DESPACHADA') b.push(btn('↩️','#b45309','Devolver a producción (queda solo facturada)',`remAFact('${id}')`));
   if(puede('administracion')) b.push(btn('🗑️','#991b1b','Eliminar',`remEliminar('${id}')`));
   if(!m.numero&&['GENERADA','DESPACHADA'].includes(m.estado)&&puede('administracion','calidad')) b.push(btn('🔢','#0d9488','Asignar número',`remAsignarNum('${id}')`));
   const ls=m.lineas||[]; const dr=(l,v)=>`<div style="margin-bottom:8px"><span style="font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px">${l}</span><div style="font-size:15px;font-weight:500;white-space:pre-wrap">${v?esc(v):'—'}</div></div>`;
@@ -2193,6 +2194,13 @@ function rlImprimir(){
   const d=rlDatosForm(); if(!d.empresa){ toast('Escribe el cliente para poder imprimir','error'); return; }
   const m=_RL.id?remDe(_RL.id):{}; const prev={...m,...d,numero:m?.numero,manual:false};
   docRemision.__preview=prev; _abrirDocParaImprimir(docHtmlRem(prev,'remision'),_nomRem(prev,'remision'),'remisiones');
+}
+async function remAFact(id){
+  const m=remDe(id); if(!m) return;
+  const f=prompt('REM-'+(m.numero||'')+' se devuelve a producción: las piezas vuelven al control como NO despachadas y la remisión queda como FACTURADA.\n\nN.º de factura:',m.factura_num||''); if(f===null) return;
+  if(!String(f).trim()){ toast('Escribe el número de factura','error'); return; }
+  try{ showBusy(); await sb.rpc('remision_a_facturada',{p_id:id,p_factura:String(f).trim()}); await recargar(); try{ closeDetail(); }catch(_){} toast('↩️ Devuelta a producción · queda como Facturada'); }
+  catch(e){ toast('❌ '+errMsg(e),'error'); } finally{ hideBusy(); }
 }
 async function remEliminar(id){
   const m=remDe(id); if(!m) return;
