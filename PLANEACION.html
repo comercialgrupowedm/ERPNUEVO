@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261215-1213">
+<meta name="app-build" content="20261215-1217">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -2195,7 +2195,7 @@ function detailOP(id,_r){
   if(!op){
     if(!_r){ GET('produccion','select='+PROD_SEL_P+'&id=eq.'+encodeURIComponent(id)).then(a=>{ if(a&&a[0]){ DB._ext=(DB._ext||[]).filter(x=>x.id!==id).concat([a[0]]); detailOP(id,1); } else toast('Ese ítem ya no existe. Actualiza la lista (↻).','error'); }).catch(()=>toast('No se pudo abrir el ítem. Actualiza la lista (↻).','error')); return; }
     toast('Ese ítem ya no está en la lista activa (¿despachado?). Actualiza (↻).','error'); return; }
-  try{chatCtx(op.id,op.op,'OP-'+op.id);}catch(e){}
+  try{chatCtx(op.id,op.op,'OP-'+op.op+' · ítem '+(op.item_num||''));}catch(e){}
   _DET_ID=id; const j=idq(op);
   const p=pctOp(op), s=pasoActual(op), d=diasPactada(op);
   const hero=`<div class="cot-hero"><div class="cot-hero-top"><div class="cot-hero-left"><div class="cot-hero-id">${opTitulo(op)}</div><div class="cot-hero-empresa">${esc(op.empresa||'—')}</div><div class="cot-hero-sub" style="white-space:normal">${esc(op.descripcion||'')}</div></div><div class="cot-hero-right">${thumbProd(op,64)}</div></div>
@@ -3616,7 +3616,7 @@ window.chatNueva=async function(){
   try{
     const r=await GET('produccion','select=id,op,descripcion,empresa&or=(id.eq.'+encodeURIComponent(v)+',op.eq.'+encodeURIComponent(v)+')&order=id&limit=30');
     if(!r||!r.length){T('No encontré esa OP / ítem','error');return;}
-    if(r.length===1||r.some(x=>x.id===v)){const x=r.find(x=>x.id===v)||r[0]; return chatAbrir(x.id,x.op,'OP-'+x.id);}
+    if(r.length===1||r.some(x=>x.id===v)){const x=r.find(x=>x.id===v)||r[0]; return chatAbrir(x.id,x.op,'OP-'+x.op);}
     return chatAbrir('',v,'OP '+v+' (general)');
   }catch(e){T('❌ '+(e.message||e),'error');}
 };

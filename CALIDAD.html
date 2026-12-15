@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261211-1526">
+<meta name="app-build" content="20261215-1217">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -1462,7 +1462,7 @@ function detailItem(id,foco,_r){
   if(!o){
     if(!_r){ GET('produccion','select='+PROD_SEL_C+'&id=eq.'+encodeURIComponent(id)).then(a=>{ if(a&&a[0]){ DB.extra=(DB.extra||[]).filter(x=>x.id!==id).concat([a[0]]); detailItem(id,foco,1); } else toast('Ese ítem ya no existe. Actualiza la lista (↻).','error'); }).catch(()=>toast('No se pudo abrir el ítem. Actualiza la lista (↻).','error')); return; }
     toast('Ítem no encontrado. Actualiza la lista (↻).','error'); return; }
-  try{chatCtx(o.id,o.op,'OP-'+o.id);}catch(e){}
+  try{chatCtx(o.id,o.op,'OP-'+o.op+' · ítem '+(o.item_num||''));}catch(e){}
   _DET_ID=id; const j=idq(o); const ap=aprobada(o); const reps=repsDe(id); const ab=reps.filter(r=>r.estado==='ABIERTO');
   const hero=`<div class="cot-hero"><div class="cot-hero-top"><div class="cot-hero-left"><div class="cot-hero-id">${opTitulo(o)}</div><div class="cot-hero-empresa">${esc(o.empresa||'—')}</div><div class="cot-hero-sub" style="white-space:normal">${esc(o.descripcion||'')}</div></div><div class="cot-hero-right">${thumbProd(o,64)}</div></div>
     <div class="cot-hero-badges">${bCal(o)}${bEst(o.estado)}${bGar(o)}${o.externo?'<span class="badge">🚚 Externo</span>':''}${o.despachado?'<span class="badge">🚀 Despachado</span>':''}<button type="button" class="badge" style="cursor:pointer" onclick="heroClaroToggle()" title="Cambiar colores: fondo blanco con letra verde / fondo verde">🎨</button></div>
@@ -2252,7 +2252,7 @@ function solicitudes(){
 }
 function detailSol(id){
   const s=(DB.solicitudes||[]).find(x=>x.id===id); if(!s) return; const o=opDe(s.id_prod);
-  try{ if(o) chatCtx(o.id,o.op,'OP-'+o.id); }catch(e){}
+  try{ if(o) chatCtx(o.id,o.op,'OP-'+o.op+' · ítem '+(o.item_num||'')); }catch(e){}
   const grupo=(DB.solicitudes||[]).filter(x=>x.id_prod===s.id_prod&&String(x.solicitado_at||'').slice(0,10)===String(s.solicitado_at||'').slice(0,10));
   openModal(`📋 Solicitud de servicio externo`,
     `${o?`<div class="pick-row" onclick="closeModal();detailItem('${idq(o)}')">${thumbProd(o,36)}<div style="flex:1;min-width:0"><div class="lc-id">${opTitulo(o)}</div><div style="font-size:12.5px;font-weight:700">${esc(o.empresa||'')}</div></div><span style="color:var(--muted)">›</span></div>`:''}
@@ -2424,7 +2424,7 @@ function tablaResumenCert(c){
 function detailCert(id){
   const c=(DB.certificados||[]).find(x=>x.id===id); if(!c){ toast('Certificado no encontrado','error'); return; }
   const o=c.id_prod?opDe(c.id_prod):null;
-  try{ if(o) chatCtx(o.id,o.op,'OP-'+o.id); else chatCtx('','CERT-'+c.id,'Certificado'); }catch(e){} const r=certResumen(c); const an=c.estado==='ANULADO'; const j=jsq(c.id);
+  try{ if(o) chatCtx(o.id,o.op,'OP-'+o.op+' · ítem '+(o.item_num||'')); else chatCtx('','CERT-'+c.id,'Certificado'); }catch(e){} const r=certResumen(c); const an=c.estado==='ANULADO'; const j=jsq(c.id);
   const hero=`<div class="cot-hero"><div class="cot-hero-top"><div class="cot-hero-left"><div class="cot-hero-id">CERTIFICADO N° ${certNum(c)}</div><div class="cot-hero-empresa">${esc(c.empresa||'—')}</div><div class="cot-hero-sub" style="white-space:normal">OP-${esc(String(c.op??'—'))}${c.item_num!=null?' · Ítem '+c.item_num:''} · ${esc(c.referencia||'')}</div></div></div>
     <div class="cot-hero-badges">${an?'<span class="badge">🚫 Anulado</span>':r.nc?`<span class="badge">✗ ${r.nc} cota(s) no conforme(s)</span>`:'<span class="badge">✓ Conforme</span>'}<span class="badge">📅 ${fmtDate(c.fecha_emision)}</span></div></div>`;
   const A=[['🏅','#16a34a','CERTIFICADO (PDF)',`docCertificado('${j}')`],['🌐','#1a3a6b','CERTIFICATE (EN)',`docCertificadoEN('${j}')`],['📏','#14532d','RESULTADOS DE MEDICIÓN',`docMediciones('${j}')`],['📋','#0284c7','HOJA DE CONTROL',`docHojaControl('${j}')`]];
@@ -4527,7 +4527,7 @@ window.chatNueva=async function(){
   try{
     const r=await GET('produccion','select=id,op,descripcion,empresa&or=(id.eq.'+encodeURIComponent(v)+',op.eq.'+encodeURIComponent(v)+')&order=id&limit=30');
     if(!r||!r.length){T('No encontré esa OP / ítem','error');return;}
-    if(r.length===1||r.some(x=>x.id===v)){const x=r.find(x=>x.id===v)||r[0]; return chatAbrir(x.id,x.op,'OP-'+x.id);}
+    if(r.length===1||r.some(x=>x.id===v)){const x=r.find(x=>x.id===v)||r[0]; return chatAbrir(x.id,x.op,'OP-'+x.op);}
     return chatAbrir('',v,'OP '+v+' (general)');
   }catch(e){T('❌ '+(e.message||e),'error');}
 };
