@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261216-1123">
+<meta name="app-build" content="20261216-1134">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -3618,7 +3618,7 @@ let R=null, tSel=null;
 const sumQ=()=>R.lineas.reduce((s,l)=>s+(Number(l.cantidad)||0),0);
 function lineasHtml(){
   return R.lineas.map((l,i)=>{ const it=l.id_prod?(R.items||[]).find(x=>x.id_prod===l.id_prod):null; const tt=it?(R.todos||[]).find(p=>p.id===l.id_prod):null; const num=l.item!=null?l.item:(it?it.item:null);
-    return `<tr class="${i%2?'azul-row':''}"><td class="center borde" style="width:6%">${l.id_prod?E(num!=null?num:i+1):`<input type="number" min="1" style="width:38px;text-align:center" value="${E(l.item!=null?l.item:'')}" placeholder="${i+1}" oninput="feRemItem(${i},this.value)">`}<div><button class="x nop" title="Quitar" style="background:#dc2626;color:#fff;border:0;border-radius:4px;width:20px;height:20px;font-size:9px;cursor:pointer;margin-top:3px" onclick="feRemQuitar(${i})">✕</button></div></td><td class="center borde" style="width:9%"><input type="number" min="0" ${it?`max="${E(it.unidades)}"`:''} style="text-align:center;font-weight:700;border-bottom:1px dotted #94a3b8" value="${E(l.cantidad)}" oninput="feRemCant(${i},this.value)">${it?`<div style="font-size:8px;text-align:center;color:#64748b">faltan ${E(it.unidades)}${tt?' de '+E(tt.unidades):''}</div>`:''}</td><td class="borde"><textarea rows="2" style="resize:vertical;border:1px dotted #94a3b8" oninput="feRemDesc(${i},this.value)">${E(l.descripcion)}</textarea></td></tr>`; }).join('')
+    return `<tr class="${i%2?'azul-row':''}"><td class="center borde" style="width:6%">${l.id_prod||l.pend_id?E(num!=null?num:i+1):`<input type="number" min="1" style="width:38px;text-align:center" value="${E(l.item!=null?l.item:'')}" placeholder="${i+1}" oninput="feRemItem(${i},this.value)">`}<div><button class="x nop" title="Quitar" style="background:#dc2626;color:#fff;border:0;border-radius:4px;width:20px;height:20px;font-size:9px;cursor:pointer;margin-top:3px" onclick="feRemQuitar(${i})">✕</button></div></td><td class="center borde" style="width:9%"><input type="number" min="0" ${it?`max="${E(it.unidades)}"`:l.pend_id?`max="${E(l.max)}"`:''} style="text-align:center;font-weight:700;border-bottom:1px dotted #94a3b8" value="${E(l.cantidad)}" oninput="feRemCant(${i},this.value)">${l.pend_id?`<div style="font-size:8px;text-align:center;color:#92400e">de ${E(l.max)} · se crea la OP</div>`:''}${it?`<div style="font-size:8px;text-align:center;color:#64748b">faltan ${E(it.unidades)}${tt?' de '+E(tt.unidades):''}</div>`:''}</td><td class="borde"><textarea rows="2" style="resize:vertical;border:1px dotted #94a3b8" oninput="feRemDesc(${i},this.value)">${E(l.descripcion)}</textarea></td></tr>`; }).join('')
    ||`<tr><td class="borde center" colspan="3" style="padding:16px;color:#888">Sin ítems todavía — busca una OP o cotización arriba, o agrega uno manual</td></tr>`;
 }
 function yaHtml(){
@@ -3631,18 +3631,18 @@ function yaHtml(){
 }
 function itemsHtml(){ return itemsHtml0()+yaHtml(); }
 function itemsHtml0(){
-  const its=R.items||[];
-  if(!its.length) return `<div style="padding:12px;border:1.5px dashed #94a3b8;border-radius:8px;text-align:center;color:#64748b;font-size:11px">Escribe una OP o una cotización arriba para ver sus ítems con saldo pendiente por despachar.</div>`;
-  const marc=new Set(R.lineas.map(l=>l.id_prod).filter(Boolean));
-  return `<table class="fe-rows" style="border-top:2px solid #1a3a6b"><thead><tr><th style="width:34px"><input type="checkbox" style="width:auto" title="Marcar todos" onchange="feRemTodos(this.checked)"></th><th style="width:42px"></th><th style="width:64px">OP</th><th style="width:44px">Ítem</th><th>Descripción</th><th style="width:64px">Pendiente</th></tr></thead><tbody>${its.map(x=>`<tr><td style="text-align:center"><input type="checkbox" style="width:auto" ${marc.has(x.id_prod)?'checked':''} onchange="feRemTog('${E(x.id_prod)}',this.checked)"></td><td style="text-align:center">${thumbDe(x.id_prod,34)}</td><td style="text-align:center">OP-${E(x.op)}</td><td style="text-align:center">${E(x.item)}</td><td style="padding:3px 6px">${E(x.descripcion)}</td><td style="text-align:center;font-weight:700">${E(x.unidades)}</td></tr>`).join('')}</tbody></table><div style="font-size:10px;color:#64748b;margin-top:3px">El pendiente ya descuenta lo despachado y lo reservado en otras remisiones. Al marcar un ítem entra con todo su pendiente; ajusta la cantidad en la tabla de abajo.</div>`;
+  const its=R.items||[], pend=R.pend||[];
+  if(!its.length&&!pend.length) return `<div style="padding:12px;border:1.5px dashed #94a3b8;border-radius:8px;text-align:center;color:#64748b;font-size:11px">Escribe una OP o una cotización arriba para ver sus ítems con saldo pendiente por despachar.</div>`;
+  const marc=new Set(R.lineas.map(l=>l.id_prod).filter(Boolean)), marcP=new Set(R.lineas.map(l=>l.pend_id).filter(Boolean));
+  return `<table class="fe-rows" style="border-top:2px solid #1a3a6b"><thead><tr><th style="width:34px"><input type="checkbox" style="width:auto" title="Marcar todos" onchange="feRemTodos(this.checked)"></th><th style="width:42px"></th><th style="width:64px">OP</th><th style="width:44px">Ítem</th><th>Descripción</th><th style="width:64px">Pendiente</th></tr></thead><tbody>${its.map(x=>`<tr><td style="text-align:center"><input type="checkbox" style="width:auto" ${marc.has(x.id_prod)?'checked':''} onchange="feRemTog('${E(x.id_prod)}',this.checked)"></td><td style="text-align:center">${thumbDe(x.id_prod,34)}</td><td style="text-align:center">OP-${E(x.op)}</td><td style="text-align:center">${E(x.item)}</td><td style="padding:3px 6px">${E(x.descripcion)}</td><td style="text-align:center;font-weight:700">${E(x.unidades)}</td></tr>`).join('')}${pend.map(x=>`<tr style="background:#fffbeb"><td style="text-align:center"><input type="checkbox" style="width:auto" ${marcP.has(x.id_item)?'checked':''} onchange="feRemTogP('${E(x.id_item)}',this.checked)"></td><td></td><td style="text-align:center;font-size:10px;color:#92400e;font-weight:700">sin OP</td><td style="text-align:center">${E(x.item)}</td><td style="padding:3px 6px">${E(x.descripcion)}</td><td style="text-align:center;font-weight:700">${E(x.unidades)}</td></tr>`).join('')}</tbody></table><div style="font-size:10px;color:#64748b;margin-top:3px">El pendiente ya descuenta lo despachado y lo reservado en otras remisiones. Al marcar un ítem entra con todo su pendiente; ajusta la cantidad en la tabla de abajo.</div>`;
 }
 function espejo(){ const a=$('fr-op-v'),b=$('fr-cot-v'); if(a) a.textContent=gv('fr-op')||'—'; if(b) b.textContent=gv('fr-cot')||'—'; }
 function refrescar(){ espejo(); const a=$('fr-items'); if(a) a.innerHTML=itemsHtml(); const b=$('fr-body'); if(b) b.innerHTML=lineasHtml(); tot(); }
 function tot(){ const t=$('fr-tot'); if(t) t.textContent=R.lineas.length+' ítem(s) · '+sumQ()+' und'; }
 window.feRemTog=(id,ck)=>{ const it=R.items.find(x=>x.id_prod===id); if(!it) return; if(ck){ if(!R.lineas.some(l=>l.id_prod===id)) R.lineas.push({id_prod:id,item:it.item,descripcion:it.descripcion,cantidad:Number(it.unidades)||1}); } else R.lineas=R.lineas.filter(l=>l.id_prod!==id); refrescar(); };
-window.feRemTodos=ck=>{ R.items.forEach(it=>{ const ya=R.lineas.some(l=>l.id_prod===it.id_prod); if(ck&&!ya) R.lineas.push({id_prod:it.id_prod,item:it.item,descripcion:it.descripcion,cantidad:Number(it.unidades)||1}); }); if(!ck) R.lineas=R.lineas.filter(l=>!l.id_prod); refrescar(); };
+window.feRemTodos=ck=>{ (R.pend||[]).forEach(x=>{ const ya=R.lineas.some(l=>l.pend_id===x.id_item); if(ck&&!ya) R.lineas.push({id_prod:null,pend_id:x.id_item,item:x.item,descripcion:x.descripcion,cantidad:x.unidades,max:x.unidades}); }); if(!ck) R.lineas=R.lineas.filter(l=>!l.pend_id); R.items.forEach(it=>{ const ya=R.lineas.some(l=>l.id_prod===it.id_prod); if(ck&&!ya) R.lineas.push({id_prod:it.id_prod,item:it.item,descripcion:it.descripcion,cantidad:Number(it.unidades)||1}); }); if(!ck) R.lineas=R.lineas.filter(l=>!l.id_prod); refrescar(); };
 window.feRemItem=(i,v)=>{ R.lineas[i].item=v===''?null:Number(v); };
-window.feRemCant=(i,v)=>{ const l=R.lineas[i]; let n=Number(v)||0; const it=l.id_prod?(R.items||[]).find(x=>x.id_prod===l.id_prod):null; if(it&&n>Number(it.unidades)){ n=Number(it.unidades); toast('Solo faltan '+n+' und por remisionar de este ítem','warn'); const a=document.activeElement; if(a&&a.tagName==='INPUT') a.value=n; } l.cantidad=n; tot(); };
+window.feRemCant=(i,v)=>{ const l=R.lineas[i]; let n=Number(v)||0; if(l.pend_id&&n>Number(l.max)){ n=Number(l.max); toast('Esta cotización tiene '+n+' und de este ítem','warn'); const a=document.activeElement; if(a&&a.tagName==='INPUT') a.value=n; } const it=l.id_prod?(R.items||[]).find(x=>x.id_prod===l.id_prod):null; if(it&&n>Number(it.unidades)){ n=Number(it.unidades); toast('Solo faltan '+n+' und por remisionar de este ítem','warn'); const a=document.activeElement; if(a&&a.tagName==='INPUT') a.value=n; } l.cantidad=n; tot(); };
 window.feRemDesc=(i,v)=>{ R.lineas[i].descripcion=v; };
 window.feRemQuitar=i=>{ R.lineas.splice(i,1); refrescar(); };
 window.feRemManual=()=>{ R.lineas.push({id_prod:null,descripcion:'',cantidad:1}); refrescar(); };
@@ -3653,7 +3653,7 @@ window.feRemSel=(which,fin)=>{ setTimeout(espejo,0);
   const known=which==='op'?(R.mapOps&&R.mapOps.has(n)):(R.mapCots&&R.mapCots.has(n)); if(!known&&!fin) return;
   if(which==='op'){ const x=R.mapOps&&R.mapOps.get(n); $('fr-cot').value=x&&x.cot!=null?x.cot:''; }
   else{ const x=R.mapCots&&R.mapCots.get(n); $('fr-op').value=x&&x.ops.size===1?[...x.ops][0]:''; }
-  R.lineas=R.lineas.filter(l=>l.id_prod); clearTimeout(tSel); tSel=setTimeout(()=>feRemBuscar(true),150);
+  R.lineas=R.lineas.filter(l=>l.id_prod); R.pend=[]; { const _b=$('fr-sinop'); if(_b) _b.remove(); } clearTimeout(tSel); tSel=setTimeout(()=>feRemBuscar(true),150);
 };
 window.feRemSinOP=async(auto)=>{
   const cot=parseInt(gv('fr-cot')); if(!cot){ if(!auto) toast('Escribe primero el N° de cotización','error'); return; }
@@ -3665,34 +3665,42 @@ window.feRemSinOP=async(auto)=>{
     const its=await GETALL('items','select=id,item,descripcion,unidades&id_cotizacion=eq.'+encodeURIComponent(c.id)+'&order=item.asc,id.asc');
     const pr=await GETALL('produccion','select=id_item&cot_num=eq.'+cot+'&order=id.asc');
     const con=new Set(pr.map(x=>x.id_item)), falta=its.filter(i=>!con.has(i.id));
-    let box=$('fr-sinop'); if(!box){ box=document.createElement('div'); box.id='fr-sinop'; box.className='pdbox'; const ref=$('fr-items'); ref.parentNode.parentNode.insertBefore(box,ref.parentNode); }
-    if(!falta.length&&auto){ box.remove(); return; }
-    if(!falta.length){ box.innerHTML='<div style="padding:8px 12px;border-radius:8px;background:#f0fdf4;border:1px solid #86efac;font-size:12px">✅ Todos los ítems de esta cotización ya tienen OP.</div>'; return; }
-    box.dataset.cot=c.id; box.dataset.aprobar=sinAprob?'1':'';
-    box.innerHTML=`<div style="border:2px solid #f59e0b;border-radius:8px;background:#fffbeb;padding:10px"><div style="font-weight:800;color:#92400e;margin-bottom:6px">🏭 Ítems sin OP — marca los que vas a facturar, elige el diseñador y al <b>guardar la remisión</b> se crea su OP automáticamente</div>${sinAprob?`<div style="font-size:12px;color:#92400e;margin-bottom:6px">⚠️ La cotización está en estado <b>${E(c.estado||'—')}</b>: se <b>aprobará automáticamente</b> al crear la OP.</div>`:''}
-      ${falta.map(i=>`<label style="display:flex;gap:8px;align-items:center;padding:3px 0;font-size:12px"><input type="checkbox" class="fr-sop" value="${E(i.id)}" checked style="width:auto"> <b>Ítem ${E(i.item)}</b> · ${E(i.unidades)} und · ${E((i.descripcion||'').slice(0,80))}</label>`).join('')}
-      <div style="margin:8px 0 4px;font-size:11px;font-weight:700">Diseñador *</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">${['A. MEZA','M. GÓMEZ'].map(d=>`<label style="border:1px solid #cbd5e1;border-radius:20px;padding:6px 14px;background:#fff;cursor:pointer;font-weight:700;font-size:12px"><input type="radio" name="fr-sdis" value="${d}" ${(()=>{try{return localStorage.getItem('fr_dis')===d?'checked':'';}catch(_){return '';}})()} style="width:auto"> ${d}</label>`).join('')}</div>
-      <button type="button" class="sv" style="margin-top:10px" id="fr-sopbtn" onclick="feRemSinOPCrear('${E(c.id)}')">🏭 Crear OP</button></div>`;
+    R.pend=falta.map(i=>({id_item:i.id,item:i.item,descripcion:i.descripcion||'',unidades:Number(i.unidades)||1})); R.pendCot=c.id; R.pendAprobar=sinAprob; R.pendEst=c.estado||'';
+    R.lineas=R.lineas.filter(l=>!l.pend_id);
+    let box=$('fr-sinop');
+    if(!R.pend.length){ if(box) box.remove(); refrescar(); if(!auto) toast('✅ Todos los ítems de esta cotización ya tienen OP'); return; }
+    if(!box){ box=document.createElement('div'); box.id='fr-sinop'; box.className='pdbox'; const ref=$('fr-items'); ref.parentNode.parentNode.insertBefore(box,ref.parentNode); }
+    const guard=(()=>{try{return localStorage.getItem('fr_dis')||'';}catch(_){return '';}})();
+    box.innerHTML=`<div style="border:2px solid #f59e0b;border-radius:8px;background:#fffbeb;padding:10px"><div style="font-weight:800;color:#92400e;margin-bottom:4px">🏭 Esta cotización aún no tiene OP (${R.pend.length} ítem${R.pend.length>1?'s':''})</div>
+      <div style="font-size:12px;color:#92400e;margin-bottom:6px">Al guardar se crea la <b>OP completa</b> con todos sus ítems. En la remisión solo va lo que marques en el punto 2, con la cantidad que escojas.${sinAprob?` La cotización está en <b>${E(c.estado||'—')}</b>: se <b>aprobará automáticamente</b>.`:''}</div>
+      <div style="margin:6px 0 4px;font-size:11px;font-weight:700">Diseñador *</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${['A. MEZA','M. GÓMEZ'].map(d=>`<label style="border:1px solid #cbd5e1;border-radius:20px;padding:6px 14px;background:#fff;cursor:pointer;font-weight:700;font-size:12px"><input type="radio" name="fr-sdis" value="${d}" ${guard===d?'checked':''} style="width:auto"> ${d}</label>`).join('')}</div>
+      <button type="button" class="sv" style="margin-top:10px" id="fr-sopbtn" onclick="feRemSinOPCrear()">🏭 Crear solo la OP ahora</button></div>`;
+    if(auto&&(gv('fr-est')||'')==='FACTURADA'&&!R.lineas.some(l=>l.pend_id)) R.pend.forEach(x=>R.lineas.push({id_prod:null,pend_id:x.id_item,item:x.item,descripcion:x.descripcion,cantidad:x.unidades,max:x.unidades}));
+    refrescar();
   }catch(e){ toast('❌ '+errMsg(e),'error'); }
 };
-window.feRemSinOPCrear=async(cotId,auto)=>{
-  const ids=[...document.querySelectorAll('.fr-sop:checked')].map(x=>x.value); if(!ids.length){ toast('Marca al menos un ítem','error'); return false; }
-  const d=(document.querySelector('input[name=fr-sdis]:checked')||{}).value; if(!d){ toast('Elige el diseñador para crear la OP','error'); return false; }
-  try{ localStorage.setItem('fr_dis',d); }catch(_){}
+window.feRemCrearOP=async()=>{
+  if(!(R.pend&&R.pend.length)) return true;
+  const dis=(document.querySelector('input[name=fr-sdis]:checked')||{}).value; if(!dis){ toast('Elige el diseñador para crear la OP','error'); return false; }
+  try{ localStorage.setItem('fr_dis',dis); }catch(_){}
   const b=$('fr-sopbtn'); if(b){ b.disabled=true; b.textContent='⏳ Creando…'; }
   try{
-    const bxa=$('fr-sinop'); if(bxa&&bxa.dataset.aprobar){ await sb.patch('cotizaciones','id='+eq(cotId),{estado:'APROBADA'}); bxa.dataset.aprobar=''; }
-    const r=await sb.rpc('prod_crear_op',{p_cot:cotId,p_items:ids,p_disenador:d,p_prioridad:'Media'});
-    toast('✅ OP-'+(r&&r.op)+' creada ('+ids.length+' ítem(s))');
-    const bx=$('fr-sinop'); if(bx) bx.remove();
+    if(R.pendAprobar){ await sb.patch('cotizaciones','id='+eq(R.pendCot),{estado:'APROBADA'}); R.pendAprobar=false; }
+    const r=await sb.rpc('prod_crear_op',{p_cot:R.pendCot,p_items:R.pend.map(x=>x.id_item),p_disenador:dis,p_prioridad:'Media'});
+    const prods=r&&r.op!=null?await GETALL('produccion','select=id,id_item&op=eq.'+r.op+'&order=id.asc'):[];
+    R.lineas.forEach(l=>{ if(l.pend_id){ const p=prods.find(x=>x.id_item===l.pend_id); if(p){ l.id_prod=p.id; delete l.pend_id; delete l.max; } } });
+    R.lineas=R.lineas.filter(l=>!l.pend_id);
+    R.pend=[]; const bx=$('fr-sinop'); if(bx) bx.remove();
     if(r&&r.op&&!gv('fr-op')) $('fr-op').value=r.op;
+    toast('✅ OP-'+(r&&r.op)+' creada con todos sus ítems');
     await feRemBuscar(true);
-    if(r&&r.op) (R.todos||[]).filter(p=>p.op===r.op).forEach(p=>feRemTog(p.id,true));
     try{ if(typeof cargarTodo==='function') cargarTodo(); }catch(_){}
     return true;
-  }catch(e){ toast('❌ '+errMsg(e),'error'); if(b){ b.disabled=false; b.textContent='🏭 Crear OP'; } return false; }
+  }catch(e){ toast('❌ '+errMsg(e),'error'); if(b){ b.disabled=false; b.textContent='🏭 Crear solo la OP ahora'; } return false; }
 };
+window.feRemSinOPCrear=async()=>{ await feRemCrearOP(); };
+window.feRemTogP=(id,ck)=>{ const x=(R.pend||[]).find(p=>p.id_item===id); if(!x) return; if(ck){ if(!R.lineas.some(l=>l.pend_id===id)) R.lineas.push({id_prod:null,pend_id:id,item:x.item,descripcion:x.descripcion,cantidad:x.unidades,max:x.unidades}); } else R.lineas=R.lineas.filter(l=>l.pend_id!==id); refrescar(); };
 window.feRemBuscar=async force=>{
   const op=gv('fr-op')?parseInt(gv('fr-op')):null, cot=gv('fr-cot')?parseInt(gv('fr-cot')):null; if(!op&&!cot) return;
   try{
@@ -3764,7 +3772,7 @@ window.formLibreRem=function(id){
 window.formEditarRem=function(id){ window.formLibreRem(id); };   // Editar → vista de documento (como el PDF)
 window.feRemGuardar=async()=>{
   let d=datos(); if(!d.empresa){ toast('Escribe el cliente','error'); return; }
-  if(R.modo!=='paso'&&d.estado==='FACTURADA'){ const bx=$('fr-sinop'); if(bx&&bx.dataset.cot&&document.querySelector('.fr-sop:checked')){ if(!await feRemSinOPCrear(bx.dataset.cot,true)) return; d=datos(); } }
+  if(R.modo!=='paso'&&d.estado==='FACTURADA'&&R.lineas.some(l=>l.pend_id)){ if(!await feRemCrearOP()) return; d=datos(); }
   if(!d.lineas.length){ toast('Agrega al menos un ítem con cantidad','error'); return; }
   if(R.modo!=='paso'&&d.estado==='FACTURADA'&&!d.lineas.some(l=>l.id_prod)){ toast('Para que producción lo vea como facturado, elige los ítems de la OP (no solo ítems manuales)','error'); return; }
   if(R.modo==='paso'){   // remisión del paso a paso: se edita sin cambiar su estado ni su flujo
