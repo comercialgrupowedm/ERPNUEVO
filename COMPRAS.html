@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261215-1217">
+<meta name="app-build" content="20261216-1011">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -3282,10 +3282,16 @@ async function almacen(){
     return `<div class="list-card" style="cursor:default"><div class="lc-top"><div style="display:flex;gap:10px;flex:1;min-width:0">${imgSrcOP(p,120)?imgTag(p,120,'','lc-thumb'):'<div class="lc-thumb ph">🪨</div>'}<div style="min-width:0"><div class="lc-id">OP-${esc(p.op??'—')} · ÍTEM ${esc(p.item_num??'—')}</div><div class="lc-title" style="white-space:normal">${esc(m.material||'—')}</div><div class="lc-sub" style="white-space:normal">${esc(cantTxt(m))}${m.detalle?' · '+esc(m.detalle):''}</div></div></div><div style="text-align:right;flex-shrink:0"><span class="badge ${e[1]}">${e[0]}</span><div style="font-size:11px;color:var(--muted);margin-top:4px">${fmtDTs(m.solicitado_at)}</div></div></div>
       <div style="font-size:11.5px;color:var(--muted);margin-top:4px">${esc(p.empresa||'')}${p.descripcion?' · '+esc(String(p.descripcion).slice(0,70)):''}${m.solicitado_por?' · pidió '+esc(m.solicitado_por):''}${p.fecha_pactada?' · entrega '+fmtDate(p.fecha_pactada):''}</div>
       ${m.alm_estado==='SALIO'?`<div style="font-size:11.5px;margin-top:4px">📦 Entregó ${esc(m.alm_por||'')} · ${fmtDT(m.alm_at)}${puedeAlmC()&&!m.id_oc?` <button class="btn btn-ghost btn-sm" style="color:#b91c1c;margin-left:6px" onclick="almRevertir('${esc(m.id)}')">↩ Fue un error</button>`:''}</div>`:stock}
-      ${can&&puedeAlmC()?`<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">${m.alm_estado==='NO HAY'?'':`<button class="btn btn-ghost btn-sm" onclick="almNoHay('${esc(m.id)}')">🛒 No hay · pasar a compras</button>`}${puedeAlm()?`<button class="btn btn-primary btn-sm" onclick="almEntregar('${esc(m.id)}')">✅ Sí hay en planta · recibir</button>`:''}</div>`:''}</div>`; };
+      ${can&&puedeAlmC()?`<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">${m.alm_estado==='NO HAY'?(m.estado==='SOLICITADO'&&!m.id_oc?`<button class="btn btn-ghost btn-sm" style="color:#b91c1c" onclick="almNoHayRev('${esc(m.id)}')">↩ Sí lo encontré · reversar «no hay»</button>`:''):`<button class="btn btn-ghost btn-sm" onclick="almNoHay('${esc(m.id)}')">🛒 No hay · pasar a compras</button>`}${puedeAlm()?`<button class="btn btn-primary btn-sm" onclick="almEntregar('${esc(m.id)}')">✅ Sí hay en planta · recibir</button>`:''}</div>`:''}</div>`; };
   setContent(banner+chips+_srch('alm',_ALM.q,'almQ','Buscar OP, material, cliente, quién pidió…')+(rows.length?`<div class="card-list" style="display:grid;grid-template-columns:1fr;gap:10px">${pg.map(card).join('')}</div>`+pgMore('alm',rows):empty(_ALM.f==='rev'?'No hay materiales por revisar 🎉':'Sin resultados','🏪')));
 }
 // Deshacer «salió de almacén»: el material vuelve a pedidos por comprar (y si descontó inventario, se devuelve)
+function almNoHayRev(id){
+  const m=linDe(id); if(!m) return;
+  openModal('↩ Reversar «no hay en almacén»',`<div style="font-size:13px;margin-bottom:10px"><b>${esc(m.material||'—')}</b> · ${esc(cantTxt(m))}<br>Deja de figurar como «no hay» y Compras ya no lo verá como pendiente por comprar. Después podrás darle <b>«Sí hay en planta · recibir»</b>.</div><div class="field"><label>Motivo (opcional)</label><input id="anr-obs" placeholder="Ej.: sí estaba en el almacén"></div>`,
+    `<button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="almNoHayRevOk('${esc(id)}')">↩ Reversar</button>`);
+}
+async function almNoHayRevOk(id){ const o=(document.getElementById('anr-obs')||{}).value||''; closeModal(); if(await rpcC('alm_no_hay_revertir',{p_id:id,p_obs:o},'↩ Reversado: ya puedes recibirlo desde almacén')){ _ALM.f='leg'; pgReset(); try{ afterC(); }catch(e){ refreshCurrentView(); } } }
 function almRevertir(id){
   const m=linDe(id); if(!m) return;
   openModal('↩ Quitar «salió de almacén»',`<div style="font-size:13px;margin-bottom:10px"><b>${esc(m.material||'—')}</b> · ${esc(cantTxt(m))}<br>Deja de figurar como entregado desde almacén y vuelve a <b>Pedidos por comprar</b>.${m.id_inv?' Lo que se descontó del inventario se devuelve.':''}</div><div class="field"><label>Motivo (opcional)</label><input id="ar-obs" placeholder="Ej.: se marcó por error"></div>`,
