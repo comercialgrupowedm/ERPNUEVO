@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261216-1030">
+<meta name="app-build" content="20261216-1039">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -3228,6 +3228,7 @@ async function raGuardar(id){
   const g=k=>(document.getElementById(k)||{}).value||'';
   const items=[...document.querySelectorAll('#ra-items > div')].map(d=>({cant:d.querySelector('.ra-c').value.trim(),desc:d.querySelector('.ra-d').value.trim()})).filter(x=>x.cant||x.desc);
   const con=document.getElementById('ra-acta').checked;
+  if(con&&g('ra-fmm').trim()){ const _f=_raFmm(g('ra-fmm')), _n=_f.replace(/^FMM\s*/i,''); items.forEach(x=>{ if(x.desc&&!x.desc.replace(/\s/g,'').toUpperCase().includes(_n.replace(/\s/g,'').toUpperCase())) x.desc=x.desc.replace(/\s+$/,'')+' '+_f; }); }
   const d={numero:g('ra-num').trim(),fecha:g('ra-fec'),cotizacion:g('ra-cot').trim(),proyecto:g('ra-pro').trim(),encargado:g('ra-enc').trim(),telefono:g('ra-tel').trim(),items,con_acta:con,fmm:con?g('ra-fmm').trim():'',acta_texto:con?g('ra-at').trim():'',creado_por:_SESSION?.nombre||'',tipo:g('ra-tipo'),calificacion:g('ra-cal').trim(),asesor:g('ra-ase').trim(),orden_compra:g('ra-oc').trim(),op:g('ra-op').trim()};
   if(!d.numero){ toast('Falta el N° de remisión','error'); return; }
   showBusy();
