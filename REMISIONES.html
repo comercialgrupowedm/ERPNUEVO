@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261216-1110">
+<meta name="app-build" content="20261216-1116">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -2063,9 +2063,11 @@ let _RL=null;   // estado del formulario libre abierto
 function nuevaRemModal(){
   openModal('➕ Nueva remisión',`<div style="display:flex;flex-direction:column;gap:10px">
     <button class="btn btn-primary" style="justify-content:flex-start;text-align:left;padding:14px 16px;height:auto" onclick="closeModal();nav('porpedir')"><div><b>📥 Paso a paso</b><div style="font-size:11.5px;font-weight:500;opacity:.85;margin-top:2px">Calidad pide la remisión de una OP; comercial elige qué se despacha y administración la genera.</div></div></button>
-    <button class="btn btn-ghost" style="justify-content:flex-start;text-align:left;padding:14px 16px;height:auto;border-color:var(--purple)" onclick="closeModal();formLibreRem(null)"><div><b>✏️ Formulario libre (vista de documento)</b><div style="font-size:11.5px;font-weight:500;color:var(--muted);margin-top:2px">Buscas la OP o cotización, marcas los ítems y sus cantidades en una hoja igual al PDF. La remisión se crea y queda despachada.</div></div></button></div>`,
+    <button class="btn btn-ghost" style="justify-content:flex-start;text-align:left;padding:14px 16px;height:auto;border-color:var(--purple)" onclick="closeModal();formLibreRem(null)"><div><b>✏️ Formulario libre (vista de documento)</b><div style="font-size:11.5px;font-weight:500;color:var(--muted);margin-top:2px">Buscas la OP o cotización, marcas los ítems y sus cantidades en una hoja igual al PDF. La remisión se crea y queda despachada.</div></div></button>
+    <button class="btn btn-ghost" style="justify-content:flex-start;text-align:left;padding:14px 16px;height:auto;border-color:#16a34a" onclick="closeModal();remSoloFact()"><div><b>💲 Solo facturación (sigue en producción)</b><div style="font-size:11.5px;font-weight:500;color:var(--muted);margin-top:2px">Para entregar la factura mientras el trabajo sigue en producción. Escribes la cotización y, si no tiene OP, se crea sola.</div></div></button></div>`,
     `<button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>`);
 }
+window.remSoloFact=function(){ formLibreRem(null); setTimeout(()=>{ const e=document.getElementById('fr-est'); if(e){ e.value='FACTURADA'; e.dispatchEvent(new Event('change')); } const c=document.getElementById('fr-cot'); if(c) c.focus(); },80); };
 function rlItemsHtml(){
   const its=(_RL.items||[]);
   if(!its.length){
@@ -3667,13 +3669,14 @@ window.feRemSinOP=async(auto)=>{
     box.innerHTML=`<div style="border:2px solid #f59e0b;border-radius:8px;background:#fffbeb;padding:10px"><div style="font-weight:800;color:#92400e;margin-bottom:6px">🏭 Ítems sin OP — marca los que vas a facturar, elige el diseñador y al <b>guardar la remisión</b> se crea su OP automáticamente</div>${sinAprob?`<div style="font-size:12px;color:#92400e;margin-bottom:6px">⚠️ La cotización está en estado <b>${E(c.estado||'—')}</b>: se <b>aprobará automáticamente</b> al crear la OP.</div>`:''}
       ${falta.map(i=>`<label style="display:flex;gap:8px;align-items:center;padding:3px 0;font-size:12px"><input type="checkbox" class="fr-sop" value="${E(i.id)}" checked style="width:auto"> <b>Ítem ${E(i.item)}</b> · ${E(i.unidades)} und · ${E((i.descripcion||'').slice(0,80))}</label>`).join('')}
       <div style="margin:8px 0 4px;font-size:11px;font-weight:700">Diseñador *</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">${['A. MEZA','M. GÓMEZ'].map(d=>`<label style="border:1px solid #cbd5e1;border-radius:20px;padding:6px 14px;background:#fff;cursor:pointer;font-weight:700;font-size:12px"><input type="radio" name="fr-sdis" value="${d}" style="width:auto"> ${d}</label>`).join('')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${['A. MEZA','M. GÓMEZ'].map(d=>`<label style="border:1px solid #cbd5e1;border-radius:20px;padding:6px 14px;background:#fff;cursor:pointer;font-weight:700;font-size:12px"><input type="radio" name="fr-sdis" value="${d}" ${(()=>{try{return localStorage.getItem('fr_dis')===d?'checked':'';}catch(_){return '';}})()} style="width:auto"> ${d}</label>`).join('')}</div>
       <button type="button" class="sv" style="margin-top:10px" id="fr-sopbtn" onclick="feRemSinOPCrear('${E(c.id)}')">🏭 Crear OP</button></div>`;
   }catch(e){ toast('❌ '+errMsg(e),'error'); }
 };
 window.feRemSinOPCrear=async(cotId,auto)=>{
   const ids=[...document.querySelectorAll('.fr-sop:checked')].map(x=>x.value); if(!ids.length){ toast('Marca al menos un ítem','error'); return false; }
   const d=(document.querySelector('input[name=fr-sdis]:checked')||{}).value; if(!d){ toast('Elige el diseñador para crear la OP','error'); return false; }
+  try{ localStorage.setItem('fr_dis',d); }catch(_){}
   const b=$('fr-sopbtn'); if(b){ b.disabled=true; b.textContent='⏳ Creando…'; }
   try{
     const bxa=$('fr-sinop'); if(bxa&&bxa.dataset.aprobar){ await sb.patch('cotizaciones','id='+eq(cotId),{estado:'APROBADA'}); bxa.dataset.aprobar=''; }
@@ -3696,7 +3699,7 @@ window.feRemBuscar=async force=>{
     if(r&&r.cliente){ const c=r.cliente; const set=(id,v)=>{ const el=$(id); if(el&&(force||!el.value)) el.value=v||''; };
       set('fr-emp',c.empresa);set('fr-nit',c.nit);set('fr-dir',c.direccion);set('fr-ciu',c.ciudad);set('fr-con',c.contacto);set('fr-tel',c.telefono);set('fr-oc',c.oc_cliente);set('fr-pro',c.proyecto); }
     refrescar(); toast(R.items.length+' ítem(s) con saldo pendiente');
-    if((gv('fr-est')||'')==='FACTURADA'&&(cot||gv('fr-cot'))) feRemSinOP(true);
+    if((gv('fr-est')||'')==='FACTURADA'){ if(!R.lineas.length) feRemTodos(true); if(cot||gv('fr-cot')) feRemSinOP(true); }
   }catch(e){ toast('❌ '+errMsg(e),'error'); }
 };
 function datos(){
