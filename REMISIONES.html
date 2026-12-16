@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261216-1120">
+<meta name="app-build" content="20261216-1123">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -2098,14 +2098,16 @@ function rlAgregarManual(){ _RL.lineas.push({id_prod:null,descripcion:'',cantida
 function rlListas(){
   const ops=new Map(), cots=new Map();
   (DB.allOps||DB.prods||[]).forEach(p=>{ if(p.op!=null&&!ops.has(p.op)) ops.set(p.op,{cot:p.cot_num,emp:p.empresa||''}); if(p.cot_num!=null){ const c=cots.get(p.cot_num)||{emp:p.empresa||'',ops:new Set()}; if(p.op!=null) c.ops.add(p.op); cots.set(p.cot_num,c); } });
+  (DB.allCots||[]).forEach(x=>{ if(x.cotizacion!=null&&!cots.has(x.cotizacion)&&!/^(RECHAZ|ANUL|CANCEL)/i.test(x.estado||'')) cots.set(x.cotizacion,{emp:x.empresa||'',ops:new Set(),est:x.estado||''}); });
   _RL.mapOps=ops; _RL.mapCots=cots;
   const o=[...ops.entries()].sort((a,b)=>b[0]-a[0]).map(([k,v])=>`<option value="${k}" label="${esc(v.emp)}${v.cot!=null?' · COT-'+v.cot:''}">`).join('');
-  const c=[...cots.entries()].sort((a,b)=>b[0]-a[0]).map(([k,v])=>`<option value="${k}" label="${esc(v.emp)}${v.ops.size?' · OP-'+[...v.ops].join(', OP-'):''}">`).join('');
+  const c=[...cots.entries()].sort((a,b)=>b[0]-a[0]).map(([k,v])=>`<option value="${k}" label="${esc(v.emp)}${v.ops.size?' · OP-'+[...v.ops].join(', OP-'):(v.est?' · sin OP · '+esc(v.est):'')}">`).join('');
   return `<datalist id="rl-ops">${o}</datalist><datalist id="rl-cots">${c}</datalist>`;
 }
 async function rlCargaIdx(){
   try{
     if(!DB.allOps) DB.allOps=await GETALL('produccion','select=op,cot_num,empresa&order=op.desc');
+    if(!DB.allCots) DB.allCots=await GETALL('cotizaciones','select=cotizacion,empresa,estado&order=cotizacion.desc,id.asc');
     const el=document.getElementById('rl-ops'); if(!el||!_RL) return;
     const w=document.createElement('div'); w.innerHTML=rlListas();
     el.innerHTML=w.querySelector('#rl-ops').innerHTML; document.getElementById('rl-cots').innerHTML=w.querySelector('#rl-cots').innerHTML;
@@ -3645,7 +3647,7 @@ window.feRemDesc=(i,v)=>{ R.lineas[i].descripcion=v; };
 window.feRemQuitar=i=>{ R.lineas.splice(i,1); refrescar(); };
 window.feRemManual=()=>{ R.lineas.push({id_prod:null,descripcion:'',cantidad:1}); refrescar(); };
 function listas(){ const w=document.createElement('div'); w.innerHTML=rlListas(); R.mapOps=_RL&&_RL.mapOps; R.mapCots=_RL&&_RL.mapCots; return w.innerHTML.replace(/rl-ops/g,'fr-ops').replace(/rl-cots/g,'fr-cots'); }
-async function cargaIdx(){ try{ if(!DB.allOps) DB.allOps=await GETALL('produccion','select=op,cot_num,empresa&order=op.desc'); const el=$('fr-dl'); if(el&&R) el.innerHTML=listas(); }catch(e){} }
+async function cargaIdx(){ try{ if(!DB.allOps) DB.allOps=await GETALL('produccion','select=op,cot_num,empresa&order=op.desc'); if(!DB.allCots) DB.allCots=await GETALL('cotizaciones','select=cotizacion,empresa,estado&order=cotizacion.desc,id.asc'); const el=$('fr-dl'); if(el&&R) el.innerHTML=listas(); }catch(e){} }
 window.feRemSel=(which,fin)=>{ setTimeout(espejo,0);
   const v=gv('fr-'+which), n=parseInt(v); if(!v||isNaN(n)) return;
   const known=which==='op'?(R.mapOps&&R.mapOps.has(n)):(R.mapCots&&R.mapCots.has(n)); if(!known&&!fin) return;
