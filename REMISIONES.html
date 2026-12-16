@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261216-1053">
+<meta name="app-build" content="20261215-1217">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -1579,24 +1579,8 @@ function ppAplicar(m){
   return {...m,fecha:p.fecha||m.fecha,empresa:p.cliente,nit:p.nit,direccion:p.direccion,ciudad:p.ciudad,contacto:p.encargado,telefono:p.telefono,proyecto:p.proyecto,
     numero:p.numero||m.numero,oc_cliente:p.oc,observaciones:p.obs,lineas:(p.lineas||[]).map(l=>({item:l.item,cantidad:l.cant,descripcion:l.desc})),_fn:p.firma_nombre,_fc:p.firma_cargo};
 }
-function docHtmlRemAmcor(m){
-  const E=EMPRESA_WEDM, C={nombre:'AMCOR HOLDINGS AUSTRALIA PTY LTD SUCURSAL COLOMBIA',nit:'900078003',dir:'ZONA FRANCA PALMASECA BODEGA A5A',ciudad:'PALMIRA'};
-  const v=(x,f)=>{ const t=String(x==null?'':x).trim(); return esc(t&&t!=='null'?t:(f||'')); };
-  const f=(fFecha(m)||new Date().toISOString().slice(0,10)).slice(0,10); const [y,mo,d]=f.split('-');
-  const items=(m.lineas||[]).map((l,i)=>`<tr><td class="center" style="width:50px">${v(l.item!=null?l.item:i+1)}</td><td class="center" style="width:60px">${v(l.cantidad)}</td><td>${v(l.descripcion).replace(/\n/g,'<br>')}</td></tr>`).join('');
-  const css=`*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#111;padding:14mm 18mm;max-width:800px;margin:0 auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}table{border-collapse:collapse;width:100%}td,th{padding:6px 8px;border:1px solid #999}.azul{background:#1a3a6b!important;color:#fff!important;font-weight:700}.center{text-align:center}@page{size:letter portrait;margin:6mm}@media print{.no-print{display:none!important}}`;
-  const fila=(l,x)=>`<tr><td style="border:0;width:105px;font-weight:700;color:#1a3a6b;padding:2px 6px">${l}:</td><td style="border:0;padding:2px 6px">${x}</td></tr>`;
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>REMISIÓN ${v(m.numero)} AMCOR</title><style>${css}</style></head><body>
-  <div class="no-print" style="text-align:right;margin-bottom:10px"><button onclick="window.print()" style="background:#1a3a6b;color:#fff;border:0;padding:10px 20px;border-radius:6px;font-weight:700">🖨️ Imprimir / Guardar PDF</button></div>
-  <table style="border:0;margin-bottom:14px"><tr><td style="border:0;width:50%;vertical-align:top;line-height:1.7"><img src="${LOGO_WEDM_URL}" style="height:52px"><br><i>${esc(E.lema)}</i><br>${esc(E.dir)}<br>Tel: ${esc(E.tel)} Cel: ${esc(E.cel)}<br>Email: ${esc(E.email)}<br>NIT: ${esc(E.nit)}<br>${esc(E.ciudad)}</td>
-  <td style="border:0;vertical-align:top"><table style="border:0">${fila('FECHA',d+'/'+mo+'/'+y)}${fila('SEÑORES',v(m.empresa,C.nombre))}${fila('NIT',v(m.nit,C.nit))}${fila('DIRECCIÓN',v(m.direccion,C.dir))}${fila('CIUDAD',v(m.ciudad,C.ciudad))}${fila('ENCARGADO',v(m.contacto))}${fila('TELÉFONO',v(m.telefono))}</table></td></tr></table>
-  <table style="margin-bottom:12px"><tr><td class="azul" style="width:110px">PROYECTO:</td><td>${v(m.proyecto)}</td></tr><tr><td class="azul">REMISIÓN:</td><td><b>${v(m.numero)}</b></td></tr></table>
-  <table><thead><tr><th class="azul" colspan="3" style="text-align:left">COTIZACIÓN &nbsp; ${v(m.cot_num)}</th></tr><tr class="azul"><th class="azul">ITEM</th><th class="azul">CANT</th><th class="azul">DESCRIPCIÓN</th></tr></thead><tbody>${items}</tbody></table>
-  <div style="margin-top:50px;text-align:center"><b>ATENTAMENTE</b><br><br><br>Mauricio García<br>${esc(E.nombre)}</div></body></html>`;
-}
 function docHtmlRem(m,tipo){
   if(tipo==='packing') m=ppAplicar(m);
-  if((tipo==='remision'||tipo==null)&&/amcor/i.test(String(m.empresa||''))) return docHtmlRemAmcor(m);
   { const _k=tipo==='packing'?'packing':tipo==='despacho'?'despacho':'remision'; if(window.PL&&PL.has(_k)){ const _t=PL.render(_k,PL.dRem(m,tipo),null,(_k==='packing'?'Packing list ':'Remisión ')+(m.numero||'')); if(_t) return _t; } }
   const en=tipo==='packing', des=tipo==='despacho'; const E=EMPRESA_WEDM;
   const cl=(v,f='—')=>{ const s=String(v==null?'':v).trim(); return s&&s!=='null'?esc(s):f; };
