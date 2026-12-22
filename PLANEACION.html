@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261215-1217">
+<meta name="app-build" content="20261222-0740">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -1165,6 +1165,8 @@ async function doLogin(){
 const DB={}; const _SYNC={init:false}; let MOD='dashboard';
 const TITLES={papelera:'Papelera',menu:'Menú',horario:'Horario',dashboard:'Inicio',ops:'Control Producción',control:'Control general',historial:'Historial',repetidas:'OPs repetidas',produccion:'En producción',ruta:'Ruta por máquina',kanban:'Kanban por máquina',operarios:'Operarios',planorden:'Plan por operario',avances:'Avances',riesgos:'Riesgos y carga',reportes:'Reportes',planta:'Vista planta'};
 const PG_BASE=(window.innerWidth<700?20:25);
+const esEnvio=o=>/^\s*(servicio\s+de\s+)?(env[ií]o|flete|transporte|domicilio)\b/i.test(String((o&&o.descripcion)||''));
+const sinEnvio=a=>(a||[]).filter(o=>!esEnvio(o));
 const PROD_SEL_P='id,op,item_num,cot_num,precio_total,fecha_inicio,avance_pasos,empresa,descripcion,unidades,cant_despachada,estado,prioridad,avance,semana,fecha_pactada,fecha_entrega_prod,ruta_mq1,ruta_mq2,ruta_mq3,ruta_mq4,ruta_mq5,ruta_mq6,ruta_mq7,ruta_mq8,ruta_mq9,ruta_mq10,ruta_tiempos,disenador,asesor,despachado,tipo,es_garantia,updated_at,id_item,cant_facturada,factura_num,facturado_at'
   +',avance_cnc,avance_torno,avance_fresadora,avance_banco,avance_edm,avance_rectificadora,avance_hilo,avance_soldadura,avance_ingenieria'
   +',hrs_cnc,hrs_torno,hrs_fresadora,hrs_banco,hrs_rectificadora,hrs_cnc_real,hrs_torno_real,hrs_fresadora_real,hrs_banco_real,hrs_rect_real,hrs_edm,hrs_hilo,hrs_soldadura,hrs_ingenieria,horas_total_real'
@@ -1243,11 +1245,11 @@ function operariosConocidos(){
 
 // ── Datos ──────────────────────────────────────────────────────────
 async function cargarTodo(){
-  DB.produccion=await GETALL('produccion','select='+PROD_SEL_P+'&estado=neq.TERMINADO&order=fecha_pactada.asc.nullslast,op.desc').catch(()=>[]);
+  DB.produccion=sinEnvio(await GETALL('produccion','select='+PROD_SEL_P+'&estado=neq.TERMINADO&order=fecha_pactada.asc.nullslast,op.desc').catch(()=>[]));
   try{ const m={}; (await sb.rpc('plan_valor_activo')||[]).forEach(x=>{m[x.id]=Number(x.v)||0;}); (DB.produccion||[]).forEach(o=>{ if(m[o.id]!=null) o._val=m[o.id]; }); }catch(e){}
   _SYNC.init=true;
 }
-async function recargar(){ await cargarTodo(); if(DB.todas){ try{ DB.todas=await GETALL('produccion','select='+PROD_SEL_P+'&order=op.desc,item_num.asc'); }catch(e){} } }
+async function recargar(){ await cargarTodo(); if(DB.todas){ try{ DB.todas=sinEnvio(await GETALL('produccion','select='+PROD_SEL_P+'&order=op.desc,item_num.asc')); }catch(e){} } }
 async function rpcP(fn,params,okMsg){
   showBusy();
   try{ const r=await sb.rpc(fn,params||{}); await recargar(); if(okMsg) toast(okMsg); return r===undefined||r===null?true:r; }
@@ -1549,7 +1551,7 @@ function ctlSet(k,v){ _ctl[k]=(_ctl[k]===v&&k!=='q')?'':v; pgReset(); control(tr
 async function control(noReload){
   if(!DB.todas){
     setContent(moduleBanner('🗃️','Control general','Cargando todas las OP…')+'<div style="padding:40px;text-align:center;color:var(--muted)">Cargando…</div>');
-    try{ DB.todas=await GETALL('produccion','select='+PROD_SEL_P+'&order=op.desc,item_num.asc'); }catch(e){ toast('❌ '+errMsg(e),'error'); DB.todas=null; return; }
+    try{ DB.todas=sinEnvio(await GETALL('produccion','select='+PROD_SEL_P+'&order=op.desc,item_num.asc')); }catch(e){ toast('❌ '+errMsg(e),'error'); DB.todas=null; return; }
     if(MOD!=='control') return;
   }
   const all=DB.todas;
@@ -1857,8 +1859,8 @@ const ETAPAS_BASE=[
   {k:'diseno',l:'Diseño / Planeación',ic:'📐',ok:o=>!!o.diseno_ok,f:o=>o.diseno_fecha,por:o=>o.diseno_por},
   {k:'mp',l:'MP / Insumos',ic:'📦',ok:o=>!!o.mp_ok,f:o=>o.mp_fecha,por:o=>o.mp_por},
     {k:'servicio',l:'Servicio Externo',ic:'🚚',ok:o=>!o.externo&&(!!o.externo_ok_fecha||!!o.terminado),f:o=>o.externo_ok_fecha||o.externo_desde,por:o=>o.externo_ok_por||''},
-  {k:'entrega',l:'Entrega Prod.',ic:'🏭',ok:o=>!!o.terminado,f:o=>o.entrega_prod_fecha||o.fecha_entrega_prod,por:o=>o.terminado_por},
   {k:'calidad',l:'Calidad',ic:'✅',ok:o=>!!o.calidad_ok||o.calidad_estado==='APROBADA',f:o=>o.calidad_fecha,por:o=>o.calidad_por},
+  {k:'entrega',l:'Entrega Prod.',ic:'🏭',ok:o=>!!o.terminado,f:o=>o.entrega_prod_fecha||o.fecha_entrega_prod,por:o=>o.terminado_por},
   {k:'liberacion',l:'Liberación',ic:'🚀',ok:o=>!!o.despachado,f:o=>o.despacho_fecha,por:()=>''}
 ];
 function etapasDe(op){ return ETAPAS_BASE.filter(e=>e.k!=='servicio'||!!(op&&(op.externo||op.lleva_externo||op.externo_ok_fecha))); }
@@ -2082,6 +2084,12 @@ async function guardarExterno(id){
 
 // ── MODAL: CAMBIAR ESTADO (reutiliza planeacion_registrar_avance con solo p_estado) ──
 const ESTADOS_LISTA=['PENDIENTE MP Y DISEÑO','PENDIENTE DISEÑO','PENDIENTE MP','EN PROCESO','TRABAJO EXTERNO','PAUSADO','PENDIENTE DESPACHO','TERMINADO','CANCELADO'];
+async function aprobarCalidadP(j){
+  const op=opDe(j); if(!op) return;
+  if(!confirm('¿Aprobar la calidad de '+opTitulo(op)+'?\n\nQuedará liberada por calidad (puede remisionarse) y la etapa «Calidad» se verá hecha.')) return;
+  try{ showBusy(); await sb.rpc('calidad_aprobar',{p_id:op.id,p_obs:'Aprobada desde Planeación'}); hideBusy(); closeModal&&closeModal(); toast('✅ Calidad aprobada'); await recargar(); }
+  catch(e){ hideBusy(); toast('❌ '+errMsg(e),'error'); }
+}
 async function devolverDespacho(j){
   const op=opDe(j); if(!op) return;
   const f=prompt('Devolver '+opTitulo(op)+' a producción: vuelve al control como NO despachada y su remisión queda como FACTURADA (no se elimina).\n\nN.º de factura (opcional):',''); if(f===null) return;
@@ -2206,6 +2214,7 @@ function detailOP(id,_r){
   const A=[['📈','#2563eb','AVANCE',`modalAvancePasos('${j}')`],...(puede('planeacion','administracion')?[['🖼️','#7c3aed','IMAGEN',`modalImagen('${j}')`]]:[]),['🏭','#0d9488','PRODUCCIÓN',`modalProduccion('${j}')`],['✅','#16a34a','CALIDAD',`modalCalidad('${j}')`],['🚚','#7b1fa2','SERVICIO EXT.',`modalExterno('${j}')`],['📥',op.externo?'#7b1fa2':'#94a3b8','RECIBIR EXTERNO',op.externo?`recibirExterno('${j}')`:`toast('Primero hay que enviar la pieza a trabajo externo')`],
            ['🧭','#1e3a5f','RUTA Y TIEMPOS',puede('planeacion','administracion')?`modalRutaEdit('${j}')`:`modalRuta('${j}')`],['🔄','#d97706','CAMBIAR ESTADO',`modalEstado('${j}')`],['⏱️','#0284c7','HORAS',`modalHoras('${j}')`],['👷','#db2777','OPERARIO',`modalOperarios('${j}')`],['🚚','#16a34a','PEDIR REMISIÓN',`pedirRemision('${j}')`]];
   if(puede('planeacion','administracion')&&(DB.produccion||[]).some(x=>x.op===op.op&&x.id!==op.id&&!x.despachado&&x.estado!=='CANCELADO')||puede('planeacion','administracion')&&!op.despachado&&op.estado!=='CANCELADO') A.push(['🚀','#7c3aed','LIBERAR TODA LA OP',`liberarOP(${op.op})`]);
+  if(!op.despachado&&!(op.calidad_ok||op.calidad_estado==='APROBADA')&&puede('calidad')) A.push(['✅','#16a34a','APROBAR CALIDAD',`aprobarCalidadP('${j}')`]);
   if(op.despachado&&puede('administracion')) A.push(['↩️','#b45309','DEVOLVER A PRODUCCIÓN',`devolverDespacho('${j}')`]);
   if(puede('planeacion','administracion')) A.push(['✏️','#475569','EDITAR ÍTEM',`formEditarItem('${j}')`],['🗑','#dc2626','ELIMINAR ÍTEM',`eliminarItemOP('${j}')`]);
   const grid=`<div class="cot-action-grid">${A.map(([ic,c,l,fn])=>`<button class="cot-action-btn" onclick="${fn}"><span class="cot-action-ic" style="background:${c}">${ic}</span><span class="cot-action-lbl">${l}</span></button>`).join('')}</div>`;

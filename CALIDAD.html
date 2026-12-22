@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="app-build" content="20261216-1103">
+<meta name="app-build" content="20261222-0740">
 <script>/* WEDM-ERRBAR: muestra en pantalla cualquier error de JavaScript (para diagnosticar desde el celular) */
 (function(){var n=0;function show(m){try{var dbg=false;try{dbg=localStorage.getItem('wedm_debug')==='1'}catch(e){}if(!dbg){try{console.error(m)}catch(e){}return}n++;if(n>3)return;var d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all';d.onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d)}d.textContent+=m+'\n'}catch(x){}}
 window.addEventListener('error',function(e){if(e.target&&e.target!==window)return;show('⚠ '+(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?'))});
@@ -1440,8 +1440,8 @@ const ETAPAS_BASE=[
   {k:'diseno',l:'Diseño / Planeación',ic:'📐',ok:o=>!!o.diseno_ok,f:o=>o.diseno_fecha,por:o=>o.diseno_por},
   {k:'mp',l:'MP / Insumos',ic:'📦',ok:o=>!!o.mp_ok,f:o=>o.mp_fecha,por:o=>o.mp_por},
     {k:'servicio',l:'Servicio Externo',ic:'🚚',ok:o=>!o.externo&&(!!o.externo_ok_fecha||!!o.terminado),f:o=>o.externo_ok_fecha||o.externo_desde,por:o=>o.externo_ok_por||''},
-  {k:'entrega',l:'Entrega Prod.',ic:'🏭',ok:o=>!!o.terminado,f:o=>o.entrega_prod_fecha||o.fecha_entrega_prod,por:o=>o.terminado_por},
   {k:'calidad',l:'Calidad',ic:'✅',ok:o=>!!o.calidad_ok||o.calidad_estado==='APROBADA',f:o=>o.calidad_fecha,por:o=>o.calidad_por},
+  {k:'entrega',l:'Entrega Prod.',ic:'🏭',ok:o=>!!o.terminado,f:o=>o.entrega_prod_fecha||o.fecha_entrega_prod,por:o=>o.terminado_por},
   {k:'liberacion',l:'Liberación',ic:'🚀',ok:o=>!!o.despachado,f:o=>o.despacho_fecha,por:()=>''}
 ];
 function etapasDe(o){ return ETAPAS_BASE.filter(e=>e.k!=='servicio'||!!(o&&(o.externo||o.lleva_externo||o.externo_ok_fecha))); }
@@ -1471,7 +1471,7 @@ function detailItem(id,foco,_r){
   let A=[];
   A.push(['📋','#14532d','INSPECCIÓN QA',`abrirInspeccion('${j}')`]);
   A.push(['🏷','#0f172a','RÓTULO',`rotuloProd('${j}')`]);
-  if(cal&&o.terminado&&!ap&&!ab.length) A.push(['✅','#16a34a','APROBAR',`aprobarItem('${j}')`]);
+  if(cal&&!ap&&!ab.length) A.push(['✅','#16a34a','APROBAR',`aprobarItem('${j}')`]);
   if(cal&&o.terminado&&!ap) A.push(['⚠️','#dc2626','RECHAZAR / REPROCESO',`modalRechazo('${j}')`]);
   if(cal&&heredada(o)&&o.terminado&&!ab.length) A.push(['☑️','#16a34a','CONFIRMAR APROBACIÓN',`aprobarItem('${j}')`]);
   if(cal&&ap) A.push(['↩️','#64748b','DEVOLVER APROBACIÓN',`revertirItem('${j}')`]);
@@ -1533,7 +1533,6 @@ function repCard(r){
 // ── ACCIONES DE CALIDAD ────────────────────────────────────────────
 async function aprobarItem(id){
   const o=opDe(id); if(!o||!soloCal()) return;
-  if(!o.terminado){ toast('Producción aún no ha entregado este ítem','error'); return; }
   if(repAbiertos(id).length){ toast('Tiene reprocesos abiertos: ciérralos antes de aprobar','error'); return; }
   const r=o.qa_res||{};
   const aviso=(r.noConforme||r.reproceso)?'\n\n⚠️ La última inspección QA quedó como '+(r.noConforme?'NO CONFORME':'REPROCESO')+'.':'';
